@@ -38,3 +38,11 @@ export function createApp({ serveClient = false } = {}) {
   });
   return app;
 }
+
+const app = createApp();
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  app.listen(Number(process.env.PORT) || 4100);
+}
+
+export default app;

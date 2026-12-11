@@ -18,7 +18,7 @@ collection is refused in code, and you also give it a read-only database user.
 | `server/` | Node + Express API, Mongoose models, Google sign-in, OpenAI call. |
 | `server/sample/` | Demo data shaped exactly like Workflow's collections, for local testing. |
 | `shared/` | The rules used by both sides: counting (statements vs GL), the three tiers, Hybrid lookup, deadline and capacity. |
-| `api/index.js`, `vercel.json` | Vercel deployment (same layout as Workflow). |
+| `vercel.json`, `server/src/app.js` | Vercel Services configuration and Express entry point. |
 
 ## 2. Decisions taken for version 1 (change any of them later)
 
@@ -125,7 +125,7 @@ Without these two, everything works except the "Read with AI" button.
    cd gatp-planner && git init && git add . && git commit -m "GATP Planner v1"
    git branch -M main && git remote add origin https://github.com/AccountingGatp/gatp-planner.git && git push -u origin main
    ```
-2. Vercel → Add New → Project → import the repo. Leave Root Directory as the repo root; `vercel.json` has the rest.
+2. Vercel → Add New → Project → import the repo. Keep **Root Directory** at `./`, select **Services**, and choose **Import multi-service project**. The client is served at `/` and the Express API at `/api` on the same domain.
 3. Environment variables: everything from sections 4, 5 and 6. **Do not** set `DEV_LOGIN` on Vercel (it is ignored there anyway).
 4. Deploy. Add the Vercel address to the Google origins (section 5) if you haven't yet.
 5. Open the site, sign in, go to **Settings**: check the minutes (ma'am's sheet), and check which Workflow projects belong to each segment.
