@@ -4,7 +4,9 @@ import { download } from '../lib/xlsx.js';
 
 const money = (amount, currency = 'USD') => amount ? `${currency} ${Number(amount).toLocaleString()}` : 'Fee pending';
 const date = (value) => value ? new Date(value + 'T12:00:00Z').toLocaleDateString('en-US', { dateStyle: 'medium', timeZone: 'UTC' }) : 'Date pending';
-const planFields = ({ version, name, scope, billing }) => ({ version, name, scope, billing: billing || 'once' });
+const planFields = ({ name, scope, billing, amount, currency, deadline }) => ({ name, scope, amount, currency, deadline, billing: billing || 'once' });
+const planId = (plan) => plan.id || String(plan.version);
+const blankPlan = (deadline) => ({ name: '', scope: '', amount: '', currency: 'USD', deadline: deadline || '', billing: 'monthly' });
 const deliveryLabel = (plan) => plan.billing === 'monthly' ? 'First delivery' : 'Target completion';
 
 export default function Proposal({ p, me, setP, openEstimate, openHandover }) {
@@ -19,10 +21,10 @@ export default function Proposal({ p, me, setP, openEstimate, openHandover }) {
   const approved = p.estimates.filter((e) => e.status === 'approved').reverse();
   const latest = approved[0];
   const [plans, setPlans] = useState(offer?.plans.map(planFields) ||
-    [{ version: latest?.version || '', name: 'Bookkeeping plan', scope: '', billing: 'once' }]);
+    [blankPlan(latest?.proposedDeadline || p.deadline)]);
   const [replyTo, setReplyTo] = useState(offer?.replyTo ?? me.email ?? '');
   const accepted = p.status === 'accepted';
-  const selected = offer?.plans.find((plan) => plan.version === offer.selectedVersion);
+  const selected = offer?.plans.find((plan) => planId(plan) === (offer.selectedPlanId || String(offer.selectedVersion)));
   const showEditor = !accepted && (!offer || editing);
   const url = `/prospects/${p._id}`;
 
@@ -52,7 +54,6 @@ export default function Proposal({ p, me, setP, openEstimate, openHandover }) {
     download(`${name || 'client'}-proposal-${offer.reference}.html`, html, 'text/html;charset=utf-8');
   });
   const setPlan = (index, patch) => setPlans((items) => items.map((item, i) => i === index ? { ...item, ...patch } : item));
-  const available = approved.find((estimate) => !plans.some((plan) => Number(plan.version) === estimate.version));
   const recipient = (mail?.kind === 'proposal' ? offer?.contactEmail : p.contact?.email) || '';
   const mailto = mail ? `mailto:${encodeURIComponent(recipient)}?subject=${encodeURIComponent(mail.subject)}&body=${encodeURIComponent(mail.body)}` : '';
 
@@ -61,28 +62,26 @@ export default function Proposal({ p, me, setP, openEstimate, openHandover }) {
       {error && <p className="error" role="alert">{error}</p>}
       <section className="card proposal-panel">
         <div className="proposal-heading">
-          <div><h2>Client proposal</h2><p className="hint">{offer ? `Proposal ${offer.reference}` : 'Turn approved estimates into options the client can choose.'}</p></div>
+          <div><h2>Client proposal</h2><p className="hint">{offer ? `Proposal ${offer.reference}` : 'Set the client’s options after discussing scope and fees.'}</p></div>
           <span className={'badge ' + (accepted ? 'b-good' : 'b-plain')}>{STATUS_LABEL[p.status]}</span>
         </div>
         {showEditor && (approved.length ? (
           <form onSubmit={prepare}>
+            <p className="hint">Internal timeline v{latest.version} supports every option. The client sees only the scope, price and delivery date.</p>
             <div className="proposal-grid">
               {plans.map((plan, i) => {
-                const estimate = approved.find((option) => option.version === Number(plan.version));
                 return (
                   <div className="proposal-option" key={i}>
-                    <label>Plan name<input required maxLength={80} value={plan.name} onChange={(event) => setPlan(i, { name: event.target.value })} /></label>
-                    <label>Approved estimate<select required value={plan.version} onChange={(event) => setPlan(i, { version: Number(event.target.value) })}>
-                      <option value="">Choose…</option>
-                      {approved.map((option) => <option key={option.version} value={option.version} disabled={plans.some((item, j) => j !== i && Number(item.version) === option.version)}>
-                        v{option.version} · {money(option.price?.amount, option.price?.currency)}
-                      </option>)}
+                    <label>Plan name<input required maxLength={80} value={plan.name} placeholder="Lite, Plus or Premium" onChange={(event) => setPlan(i, { name: event.target.value })} /></label>
+                    <label>Fee<input required type="number" min="0.01" max="1000000000" step="0.01" value={plan.amount} onChange={(event) => setPlan(i, { amount: event.target.value })} /></label>
+                    <label>Currency<select value={plan.currency} onChange={(event) => setPlan(i, { currency: event.target.value })}>
+                      {[...new Set(['USD', 'CAD', 'GBP', 'AUD', 'INR', plan.currency])].map((currency) => <option key={currency}>{currency}</option>)}
                     </select></label>
                     <label>Billing<select value={plan.billing} onChange={(event) => setPlan(i, { billing: event.target.value })}>
                       <option value="once">One-time fee</option><option value="monthly">Monthly fee</option>
                     </select></label>
                     <label>What’s included<textarea required maxLength={800} value={plan.scope} onChange={(event) => setPlan(i, { scope: event.target.value })} placeholder="Example: Catch-up bookkeeping and bank reconciliations" /></label>
-                    <p className="hint">{deliveryLabel(plan)} {date(estimate?.proposedDeadline || p.deadline)}</p>
+                    <label>{deliveryLabel(plan)}<input required type="date" value={plan.deadline} onChange={(event) => setPlan(i, { deadline: event.target.value })}/></label>
                     {plans.length > 1 && <button type="button" className="small" onClick={() => setPlans((items) => items.filter((_, j) => j !== i))}>Remove option</button>}
                   </div>
                 );
@@ -91,21 +90,21 @@ export default function Proposal({ p, me, setP, openEstimate, openHandover }) {
             <div className="proposal-actions">
               <label>Reply-to email <span className="hint">(for Choose plan buttons)</span><input type="email" value={replyTo} onChange={(event) => setReplyTo(event.target.value)} placeholder="Email that receives the client’s choice" /></label>
               <div className="row">
-                {plans.length < 3 && available && <button type="button" onClick={() => setPlans((items) => [...items, { version: available.version, name: '', scope: '', billing: 'once' }])}>Add plan</button>}
+                {plans.length < 3 && <button type="button" onClick={() => setPlans((items) => [...items, blankPlan(latest?.proposedDeadline || p.deadline)])}>Add plan</button>}
                 <button className="primary" disabled={busy}>{offer?.sentAt ? 'Prepare revised email' : 'Prepare email'}</button>
                 {editing && <button type="button" onClick={() => { setEditing(false); setPlans(offer.plans.map(planFields)); setReplyTo(offer.replyTo ?? ''); }}>Cancel</button>}
               </div>
             </div>
           </form>
-        ) : <div className="proposal-empty"><p>Approve an estimate with a fee and a completion date first.</p><button className="primary" onClick={openEstimate}>Open estimate</button></div>)}
+        ) : <div className="proposal-empty"><p>Approve the internal timeline first.</p><button className="primary" onClick={openEstimate}>Open timeline</button></div>)}
         {offer && !showEditor && (
           <>
             <div className="proposal-grid">
               {offer.plans.map((plan) => (
-                <article className={'proposal-option' + (selected?.version === plan.version ? ' selected' : '')} key={plan.version}>
+                <article className={'proposal-option' + (selected && planId(selected) === planId(plan) ? ' selected' : '')} key={planId(plan)}>
                   <h3>{plan.name}</h3><strong className="proposal-price">{money(plan.amount, plan.currency)}</strong>{plan.billing === 'monthly' && <span> / month</span>}
                   <p className="proposal-scope">{plan.scope}</p><p className="hint">{deliveryLabel(plan)} {date(plan.deadline)}</p>
-                  {selected?.version === plan.version && <span className="badge b-good">Client selected</span>}
+                  {selected && planId(selected) === planId(plan) && <span className="badge b-good">Client selected</span>}
                 </article>
               ))}
             </div>
@@ -138,9 +137,9 @@ export default function Proposal({ p, me, setP, openEstimate, openHandover }) {
         <section className="card">
           <h2>Record the client’s choice</h2>
           <p className="hint">After the client replies, select the agreed plan to prepare the team handover.</p>
-          <form className="proposal-actions row" onSubmit={(event) => { event.preventDefault(); transition('selection', { version: Number(selection) }); }}>
+          <form className="proposal-actions row" onSubmit={(event) => { event.preventDefault(); transition('selection', { planId: selection }); }}>
             <label>Accepted plan<select required value={selection} onChange={(event) => setSelection(event.target.value)}>
-              <option value="">Choose…</option>{offer.plans.map((plan) => <option key={plan.version} value={plan.version}>{plan.name}</option>)}
+              <option value="">Choose…</option>{offer.plans.map((plan) => <option key={planId(plan)} value={planId(plan)}>{plan.name}</option>)}
             </select></label>
             <button className="primary" disabled={busy || !selection}>Record acceptance</button>
           </form>

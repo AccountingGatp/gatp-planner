@@ -7,7 +7,7 @@ import Proposal from '../components/Proposal.jsx';
 import Handover from '../components/Handover.jsx';
 
 const PIPE = ['enquiry', 'meeting', 'documents', 'estimating', 'review', 'approved', 'proposal_sent', 'accepted'];
-const TABS = [['setup', 'Setup'], ['documents', 'Documents'], ['estimate', 'Estimate'], ['proposal', 'Client proposal'], ['handover', 'Team handover'], ['activity', 'Activity']];
+const TABS = [['setup', 'Setup'], ['documents', 'Documents'], ['estimate', 'Internal timeline'], ['proposal', 'Client proposal'], ['handover', 'Team handover'], ['activity', 'Activity']];
 
 export default function Prospect({ me }) {
   const { id } = useParams();

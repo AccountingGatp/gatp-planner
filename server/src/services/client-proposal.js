@@ -9,7 +9,12 @@ const fee = (plan) => `${plan.currency} ${plan.amount.toLocaleString('en-US', { 
 const deliveryLabel = (plan) => plan.billing === 'monthly' ? 'First delivery' : 'Target completion';
 const subject = (proposal) => `Bookkeeping plans for ${proposal.clientName} (${proposal.reference})`;
 
+export const proposalPlanId = (plan) => plan.id || String(plan.version);
+export const selectedProposalPlan = (proposal) => proposal?.plans.find((plan) => proposalPlanId(plan) === (proposal.selectedPlanId || String(proposal.selectedVersion)));
+
 export function prepareProposal(prospect, input, user) {
+  const estimate = [...prospect.estimates].reverse().find((entry) => entry.status === 'approved');
+  if (!estimate) throw new HttpError(400, 'Approve the internal timeline first');
   const replyTo = clean(input?.replyTo, 254);
   if (replyTo && !email.test(replyTo)) throw new HttpError(400, 'Enter a valid reply-to email');
   const choices = input?.plans;
@@ -17,23 +22,24 @@ export function prepareProposal(prospect, input, user) {
     throw new HttpError(400, 'Add one to three plans');
   }
   const plans = choices.map((choice) => {
-    const estimate = prospect.estimates.find((entry) => entry.version === Number(choice?.version) && entry.status === 'approved');
-    if (!Number.isFinite(estimate?.price?.amount) || estimate.price.amount <= 0) throw new HttpError(400, 'Each plan needs an approved estimate with a fee');
-    const deadline = estimate.proposedDeadline || prospect.deadline;
-    if (!deadline || Number.isNaN(Date.parse(`${deadline}T12:00:00Z`))) throw new HttpError(400, 'Set a completion date for every plan');
-    const name = clean(choice.name, 80);
-    const scope = clean(choice.scope, 800);
+    const amount = Number(choice?.amount);
+    const currency = clean(choice?.currency, 3).toUpperCase();
+    const deadline = clean(choice?.deadline, 10);
+    if (!Number.isFinite(amount) || amount <= 0 || amount > 1e9 || !/^[A-Z]{3}$/.test(currency)) throw new HttpError(400, 'Set a valid fee and currency for each client plan');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(deadline) || Number.isNaN(Date.parse(`${deadline}T12:00:00Z`))) throw new HttpError(400, 'Set a delivery date for every plan');
+    const name = clean(choice?.name, 80);
+    const scope = clean(choice?.scope, 800);
     if (!name || !scope) throw new HttpError(400, 'Enter a name and scope for every plan');
     const first = estimate.months?.[0] || prospect.periodFrom;
     const last = estimate.months?.at(-1) || prospect.periodTo;
     const period = first && last ? (first === last ? month(first) : `${month(first)} to ${month(last)}`) : '';
     const billing = choice.billing === 'monthly' ? 'monthly' : 'once';
-    return { version: estimate.version, name, scope, amount: estimate.price.amount, currency: estimate.price.currency || 'USD', billing, deadline, period };
+    return { id: randomUUID(), name, scope, amount, currency, billing, deadline, period };
   });
-  if (new Set(plans.map((plan) => plan.version)).size !== plans.length || new Set(plans.map((plan) => plan.name.toLowerCase())).size !== plans.length) {
-    throw new HttpError(400, 'Use a different name and approved estimate for each plan');
+  if (new Set(plans.map((plan) => plan.name.toLowerCase())).size !== plans.length) {
+    throw new HttpError(400, 'Use a different name for each plan');
   }
-  return { reference: randomUUID().split('-')[0].toUpperCase(), clientName: clean(prospect.name.replace(/\s+/g, ' '), 160),
+  return { estimateVersion: estimate.version, reference: randomUUID().split('-')[0].toUpperCase(), clientName: clean(prospect.name.replace(/\s+/g, ' '), 160),
     contactName: clean(prospect.contact?.name, 120), contactEmail: clean(prospect.contact?.email, 200),
     sender: user.email ? user.name : 'GATP Solutions', replyTo, plans };
 }

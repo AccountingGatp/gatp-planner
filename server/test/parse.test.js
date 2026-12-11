@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { csv, detectColumns, toGL, toStatements, readOFX, isoDate, glLinesFromDoc, pdfStatement } from '../../client/src/lib/parse.js';
+import { csv, detectColumns, toGL, toStatements, readOFX, isoDate, glLinesFromDoc, pdfStatement, guessType } from '../../client/src/lib/parse.js';
 import { countTransactions, monthRange } from '../../shared/counting.js';
 import { computeUnits, computeEstimate } from '../../shared/estimate.js';
 
@@ -73,6 +73,20 @@ test('bank CSV: balance rows skipped, one row per month', () => {
   const out = toStatements(rows, detectColumns(rows), 'bank', 'BofA Checking 0463.csv');
   assert.deepEqual(out.map((r) => [r.month, r.count]), [['2026-06', 3], ['2026-07', 2]]);
   assert.equal(out[0].account, 'BofA Checking 0463');
+});
+
+test('same-day invoices without a number retain distinct postings and merge counter-entries', () => {
+  const rows = csv('Account,Date,Transaction Type,Num,Name,Description,Amount\nAR,06/02/2026,Invoice,,Shopify,Order A,50\nAR,06/02/2026,Invoice,,Shopify,Order B,70\nSales,06/02/2026,Invoice,,Shopify,Order A,-50');
+  const [doc] = toGL(rows, detectColumns(rows), 'gl.csv');
+  assert.equal(doc.count, 2);
+  assert.equal(doc.glTx[0][2], 'AR | Sales');
+  assert.notEqual(doc.glTx[0][3], doc.glTx[1][3]);
+});
+
+test('Shopify and FareHarbor archive reports stay outside bank and card inputs', () => {
+  assert.equal(guessType('Shopify/Monthly Sales and Fees.csv'), 'ar');
+  assert.equal(guessType('FareHarbor/Workshop Sales.xlsx'), 'ar');
+  assert.equal(guessType('Chase Business Credit Card/Bank Statement.pdf'), 'cc');
 });
 
 test('OFX card statement split by month', () => {

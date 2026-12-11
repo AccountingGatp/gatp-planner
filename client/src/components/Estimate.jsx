@@ -3,12 +3,17 @@ import { api, hours, prettyMonth } from '../lib/api.js';
 import { glLinesFromDoc } from '../lib/parse.js';
 import { downloadXlsx } from '../lib/xlsx.js';
 import { countTransactions, monthRange } from '../../../shared/counting.js';
-import { computeUnits, computeEstimate, deadlineCheck } from '../../../shared/estimate.js';
+import { computeUnits, computeEstimate, deadlineCheck, applyTimeStandards, workingDays } from '../../../shared/estimate.js';
 
 const TIERS = [['automation', 'Automation'], ['manual', 'Manual'], ['hybrid', 'Hybrid']];
 
 export default function Estimate({ p, settings, me, save, setP }) {
   const last = p.estimates.at(-1);
+  const [mode, setMode] = useState(last?.mode || 'hybrid');
+  const [rates, setRates] = useState(last?.rates || {});
+  const [includeMissing, setIncludeMissing] = useState(last?.counts?.includeMissing ?? false);
+  const [peopleCount, setPeopleCount] = useState(last?.planning?.people || p.team?.length || 1);
+  const [dailyHours, setDailyHours] = useState(last?.planning?.hoursPerDay || settings.settings.hoursPerDay || 8);
   const [decisions, setDecisions] = useState(last?.decisions || {});
   const [overrides, setOverrides] = useState(last?.overrides || {});
   const [extras, setExtras] = useState(last?.extras || []);
@@ -31,10 +36,19 @@ export default function Estimate({ p, settings, me, save, setP }) {
     sources: p.documents.map((d) => (d.type === 'gl' ? { type: 'gl', verified: d.verified, gl: glLinesFromDoc(d) } : d)),
     options,
   }), [months, p.documents, options]);
-  const units = useMemo(() => computeUnits(count, p.setup || {}), [count, p.setup]);
-  const est = useMemo(() => computeEstimate({ tasks: settings.tasks, units, decisions, overrides, extras, settings: settings.settings }),
-    [settings, units, decisions, overrides, extras]);
+  const units = useMemo(() => {
+    const sized = computeUnits(count, p.setup || {});
+    if (includeMissing) sized.bank_cat += count.totals.estimatedMissing;
+    return sized;
+  }, [count, p.setup, includeMissing]);
+  const est = useMemo(() => computeEstimate({ tasks: applyTimeStandards(settings.tasks, rates), units, decisions, overrides, extras, settings: settings.settings }),
+    [settings, units, decisions, overrides, extras, rates]);
   const check = cap ? deadlineCheck(est.totals, cap, settings.settings) : null;
+  const planned = est.totals[mode];
+  const workingDuration = peopleCount > 0 && dailyHours > 0 ? Math.ceil(planned.hours / (peopleCount * dailyHours)) : 0;
+  const start = p.workStart || new Date().toISOString().slice(0, 10);
+  const finish = workingDuration ? workingDays(start, '9999-12-31', settings.settings.holidays)[workingDuration - 1] : null;
+  const pending = p.documents.filter((doc) => doc.type !== 'other' && !doc.verified).length;
 
   if (!months.length) return <div className="card"><p className="error">Set the review period (from / to month) in Setup first.</p></div>;
 
@@ -66,11 +80,11 @@ export default function Estimate({ p, settings, me, save, setP }) {
   const saveVersion = async () => {
     setBusy('Saving estimate'); setError(''); setMsg('');
     try {
-      const counts = { basis: count.basis, totals: count.totals, categories: count.categories, warnings: count.warnings,
+      const counts = { basis: count.basis, totals: count.totals, categories: count.categories, warnings: count.warnings, includeMissing, pending,
         accounts: count.accounts.map((a) => ({ account: a.account, type: a.type, basis: a.basis, available: a.available, missing: a.missing,
           statementTotal: a.statementTotal, toCategorise: a.toCategorise, estimatedMissing: a.estimatedMissing })),
         glAccounts: count.glAccounts };
-      const next = await api(`/prospects/${p._id}/estimates`, { method: 'POST', body: { units, decisions, overrides, extras, counts, months, capacity: cap, note } });
+      const next = await api(`/prospects/${p._id}/estimates`, { method: 'POST', body: { units, decisions, overrides, extras, counts, months, capacity: cap, note, mode, rates, planning: { people: peopleCount, hoursPerDay: dailyHours } } });
       setP(next); setNote(''); setMsg(`Saved as version ${next.estimates.at(-1).version}.`);
     } catch (e) { setError(e.message); }
     setBusy('');
@@ -78,7 +92,8 @@ export default function Estimate({ p, settings, me, save, setP }) {
 
   const exportXlsx = () => downloadXlsx(`${p.name} – estimate.xlsx`, [
     { name: 'Summary', rows: [['Client', p.name], ['Period', `${months[0]} to ${months.at(-1)}`], ['Count basis', count.basis],
-      ...TIERS.map(([k, l]) => [`${l} hours`, est.totals[k].hours]), ['Transactions to categorise', count.totals.toCategorise], ['Bank / CC reconciliations', count.totals.reconciliations]] },
+      ['Selected method', mode], ['Estimated team hours', planned.hours], ['Documents awaiting review', pending],
+      ...TIERS.map(([k, l]) => [`${l} hours`, est.totals[k].hours]), ['Transactions to categorise', units.bank_cat], ['Bank / CC reconciliations', count.totals.reconciliations]] },
     { name: 'Tasks', rows: [['Task', 'Units', 'Min / unit', 'Automation h', 'Manual h', 'Hybrid choice', 'Hybrid h', 'Reason', 'App', 'SOP'],
       ...est.rows.map((r) => [r.name, r.units, r.minutesPerUnit, r.automation / 60, r.manual / 60, r.tier, r.hybrid / 60, r.reason, r.app?.url || '', r.sop.map((s) => s.url).join(' ')])] },
     { name: 'Accounts', rows: [['Account', 'Type', 'Basis', ...months, 'Missing months', 'To categorise'],
@@ -90,6 +105,25 @@ export default function Estimate({ p, settings, me, save, setP }) {
       {error && <p className="error">{error}</p>}
       {msg && <p className="ok">{msg}</p>}
       {busy && <p className="hint"><b>{busy}…</b></p>}
+
+      <div className="card timeline-summary">
+        <div className="proposal-heading"><div><h2>Internal timeline</h2><p className="hint">{prettyMonth(months[0])} to {prettyMonth(months.at(-1))}</p></div>
+          <label>Planning method<select value={mode} onChange={(event) => setMode(event.target.value)}>{TIERS.map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
+        </div>
+        <div className="metrics">
+          <div className="metric hero"><span>Team effort</span><b>{hours(planned.hours)} h</b><small>Range {hours(planned.lowHours)}–{hours(planned.highHours)} h</small></div>
+          <div className="metric"><span>Estimated working days</span><b>{workingDuration || '–'}</b><small>At {peopleCount} people × {dailyHours} h/day</small></div>
+          <div className="metric"><span>Estimated finish</span><b>{finish || '–'}</b><small>Weekdays and configured holidays</small></div>
+        </div>
+        <div className="row timeline-inputs">
+          <label>Team size<input type="number" min="1" max="100" value={peopleCount} onChange={(event) => setPeopleCount(Number(event.target.value))}/></label>
+          <label>Hours per person per day<input type="number" min="0.5" max="24" step="0.5" value={dailyHours} onChange={(event) => setDailyHours(Number(event.target.value))}/></label>
+          <span className="hint">Use Workflow availability below to account for leave and assigned work.</span>
+        </div>
+        {(pending > 0 || count.totals.missingMonths > 0 || !count.accounts.length) && <p className="hint"><b>Preliminary.</b> {pending} documents waiting for review, {count.totals.missingMonths} statement months missing.</p>}
+        {count.totals.estimatedMissing > 0 && <label className="inline"><input type="checkbox" checked={includeMissing} onChange={(event) => setIncludeMissing(event.target.checked)}/> Include about {count.totals.estimatedMissing} estimated transactions for missing months</label>}
+        <div className="timeline-groups">{Object.entries(est.groups).filter(([, totals]) => totals[mode] > 0).map(([group, totals]) => <span key={group}>{group} <b>{hours(totals[mode])} h</b></span>)}</div>
+      </div>
 
       <div className="card">
         <h2>Transaction counts</h2>
@@ -147,7 +181,7 @@ export default function Estimate({ p, settings, me, save, setP }) {
 
       <div className="card">
         <div className="row" style={{ justifyContent: 'space-between' }}>
-          <h2 style={{ margin: 0 }}>Three-tier timeline</h2>
+          <h2 style={{ margin: 0 }}>Task-by-task timeline</h2>
           <button className="primary" onClick={runLookup} disabled={!!busy}>Look up automation in Workflow</button>
         </div>
         <p className="hint">Automation = standard minutes. Manual = {settings.settings.manualMultiplier}× standard. Hybrid uses automation minutes only where Workflow marks the matching task automated (A); change any row with the Hybrid column.</p>
@@ -165,7 +199,10 @@ export default function Estimate({ p, settings, me, save, setP }) {
                 <tr key={r.key} style={{ opacity: r.units ? 1 : 0.55 }}>
                   <td>{r.name}<br /><span className="hint">{r.units} {r.unit}</span></td>
                   <td className="num">{r.units}</td>
-                  <td className="num">{r.minutesPerUnit}</td>
+                  <td className="num"><input type="number" min="0" max="1440" step="0.1" className="time-rate" aria-label={r.name + ' minutes per unit'} value={r.minutesPerUnit} onChange={(event) => {
+                    const value = event.target.valueAsNumber;
+                    if (Number.isFinite(value) && value >= 0 && value <= 1440) setRates((current) => ({ ...current, [r.key]: value }));
+                  }}/></td>
                   <td className="num">{hours(r.automation / 60)}</td>
                   <td className="num">{hours(r.manual / 60)}</td>
                   <td>
@@ -244,41 +281,32 @@ export default function Estimate({ p, settings, me, save, setP }) {
 }
 
 function Versions({ p, me, setP, setError }) {
-  const [edit, setEdit] = useState({});
-  const act = async (v, body) => {
+  const act = async (version, action) => {
     setError('');
-    try { setP(await api(`/prospects/${p._id}/estimates/${v}`, { method: 'PATCH', body })); } catch (e) { setError(e.message); }
+    try {
+      setP(await api(`/prospects/${p._id}/estimates/${version}`, { method: 'PATCH', body: { action } }));
+    } catch (error) { setError(error.message); }
   };
   if (!p.estimates.length) return null;
   return (
     <>
-      <h3>Versions</h3>
+      <h3>Saved timelines</h3>
       <div className="scroll"><table>
-        <thead><tr><th>Version</th><th>Status</th><th className="num">Automation h</th><th className="num">Manual h</th><th className="num">Hybrid h</th><th>Deadline</th><th>Price and timeline</th><th>By</th><th /></tr></thead>
+        <thead><tr><th>Version</th><th>Method</th><th>Team hours</th><th>Status</th><th /></tr></thead>
         <tbody>{[...p.estimates].reverse().map((e) => {
-          const t = e.results?.totals || {};
-          const ed = edit[e.version] || { amount: e.price?.amount ?? '', currency: e.price?.currency || 'USD', proposedDeadline: e.proposedDeadline || p.deadline || '' };
-          const setEd = (patch) => setEdit((x) => ({ ...x, [e.version]: { ...ed, ...patch } }));
-          return (
-            <tr key={e.version}>
-              <td>v{e.version}<br /><span className="hint">{new Date(e.createdAt).toLocaleDateString()}</span>{e.note && <div className="hint">{e.note}</div>}</td>
-              <td><span className={'badge ' + (e.status === 'approved' ? 'b-good' : e.status === 'reviewed' ? 'b-warn' : 'b-plain')}>{e.status}</span></td>
-              <td className="num">{hours(t.automation?.hours)}</td><td className="num">{hours(t.manual?.hours)}</td><td className="num"><b>{hours(t.hybrid?.hours)}</b></td>
-              <td>{e.deadline ? e.deadline.hybrid.status : '–'}</td>
-              <td>{me.canApprove && e.status !== 'approved' ? (
-                <div className="row" style={{ flexWrap: 'nowrap' }}>
-                  <select style={{ width: 70 }} value={ed.currency} onChange={(x) => setEd({ currency: x.target.value })}>{['USD', 'CAD', 'GBP', 'AUD', 'INR'].map((c) => <option key={c}>{c}</option>)}</select>
-                  <input type="number" min="0" style={{ width: 100 }} placeholder="Price" value={ed.amount} onChange={(x) => setEd({ amount: x.target.value })} />
-                  <input type="date" value={ed.proposedDeadline} onChange={(x) => setEd({ proposedDeadline: x.target.value })} />
-                </div>) : <span>{e.price?.amount ? `${e.price.currency} ${Number(e.price.amount).toLocaleString()}` : '–'}{e.proposedDeadline ? ` · by ${e.proposedDeadline}` : ''}</span>}</td>
-              <td className="hint">{e.createdBy}{e.approvedBy ? <><br />approved: {e.approvedBy}</> : null}</td>
-              <td className="row" style={{ flexWrap: 'nowrap' }}>
-                {e.status === 'draft' && <button className="small" onClick={() => act(e.version, { action: 'review' })}>Mark reviewed</button>}
-                {me.canApprove && e.status !== 'approved' && <button className="small primary" onClick={() => act(e.version, { price: { amount: Number(ed.amount), currency: ed.currency }, proposedDeadline: ed.proposedDeadline, action: 'approve' })}>Approve</button>}
-                {me.canApprove && e.status === 'approved' && <button className="small" onClick={() => act(e.version, { action: 'reopen' })}>Reopen</button>}
-              </td>
-            </tr>
-          );
+          const mode = e.mode || 'hybrid';
+          const linked = p.clientProposal?.estimateVersion === e.version || p.clientProposal?.plans.some((plan) => plan.version === e.version);
+          return <tr key={e.version}>
+            <td>v{e.version}{e.note && <div className="hint">{e.note}</div>}</td>
+            <td>{TIERS.find(([key]) => key === mode)?.[1]}</td>
+            <td>{hours(e.results?.totals?.[mode]?.hours)} h</td>
+            <td><span className={'badge ' + (e.status === 'approved' ? 'b-good' : 'b-plain')}>{e.status}</span></td>
+            <td className="row">
+              {e.status === 'draft' && <button className="small" onClick={() => act(e.version, 'review')}>Mark reviewed</button>}
+              {me.canApprove && e.status !== 'approved' && <button className="small primary" onClick={() => act(e.version, 'approve')}>Approve timeline</button>}
+              {me.canApprove && e.status === 'approved' && !linked && <button className="small" onClick={() => act(e.version, 'reopen')}>Reopen</button>}
+            </td>
+          </tr>;
         })}</tbody>
       </table></div>
     </>

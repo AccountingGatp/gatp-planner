@@ -20,7 +20,7 @@ function App() {
       <header className="top">
         <div className="brand"><small>GATP SOLUTIONS</small>Planner</div>
         <nav>
-          <NavLink to="/prospects">Prospects</NavLink>
+          <NavLink to="/prospects">Clients</NavLink>
           <NavLink to="/catalog">Automation catalog</NavLink>
           {me.canEditSettings && <NavLink to="/settings">Settings</NavLink>}
         </nav>

@@ -3,6 +3,14 @@ import { DEFAULT_TASKS, DEFAULT_SETTINGS } from './catalog.js';
 
 const n0 = (v) => Math.max(0, Number(v) || 0);
 
+export const timelineModes = ['automation', 'manual', 'hybrid'];
+
+export function applyTimeStandards(tasks, rates = {}) {
+  return tasks.map((task) => Object.hasOwn(rates, task.key)
+    ? { ...task, minutes: rates[task.key], range: undefined }
+    : task);
+}
+
 /** Units of work per task from the counts and the client setup. */
 export function computeUnits(count, setup = {}) {
   const M = count.months.length;
@@ -57,7 +65,8 @@ export function computeEstimate({ tasks = DEFAULT_TASKS, units, decisions = {}, 
     const d = decisions[t.key];
     const o = overrides[t.key];
     const tier = o?.tier || d?.tier || 'manual';
-    const lowBase = t.range ? u * t.range[0] : auto, highBase = t.range ? u * t.range[1] : auto;
+    const hasRange = Array.isArray(t.range) && t.range.length === 2 && t.range.every(Number.isFinite);
+    const lowBase = hasRange ? u * t.range[0] : auto, highBase = hasRange ? u * t.range[1] : auto;
     return {
       key: t.key, name: t.name, group: t.group, unit: t.unit, units: u, minutesPerUnit: base,
       automation: auto, manual, hybrid: tier === 'automation' ? auto : manual, tier,

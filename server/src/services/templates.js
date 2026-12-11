@@ -1,6 +1,7 @@
 // Client emails (document request, proposal) and the handover pack for the TL.
 // Client-facing text never includes internal hours or tiers.
 import { monthRange } from '../../../shared/counting.js';
+import { selectedProposalPlan } from './client-proposal.js';
 
 const prettyMonth = (m) => new Date(m + '-01T12:00:00Z').toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' });
 const prettyDate = (d) => (d ? new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' }) : '');
@@ -73,10 +74,14 @@ const boardSegment = (s) => (['healthcare', 'ecommerce', 'realestate', 'cleanup'
 
 /** Handover pack: everything the TL needs to set the client up in Workflow, plus OS settings the Board Builder can import. */
 export function handover(p) {
-  const selected = p.clientProposal?.plans.find((plan) => plan.version === p.clientProposal.selectedVersion);
-  const est = selected ? p.estimates.find((estimate) => estimate.version === selected.version) : latestEstimate(p, 'approved') || latestEstimate(p);
+  const selected = selectedProposalPlan(p.clientProposal);
+  const version = p.clientProposal?.estimateVersion ?? selected?.version;
+  const est = p.estimates.find((estimate) => estimate.version === version) || latestEstimate(p, 'approved') || latestEstimate(p);
+  const mode = est?.mode || 'hybrid';
   const period = [est?.months?.[0] || p.periodFrom, est?.months?.at(-1) || p.periodTo];
-  const rows = (est?.results?.rows || []).filter((r) => r.units > 0);
+  const rows = (est?.results?.rows || []).filter((r) => r.units > 0).map((r) => ({
+    ...r, tier: r.key?.startsWith('extra_') || mode === 'hybrid' ? r.tier : mode,
+  }));
   const groups = [...new Set(rows.map((r) => r.group))];
   const lib = groups.map((g) => ({
     key: slug(g), name: g, mode: 'prepend',
@@ -84,7 +89,7 @@ export function handover(p) {
   }));
   const boardSettings = { app: 'bookkeeping-board-builder', kind: 'sop-settings', version: 2, segment: boardSegment(p.segment),
     cfg: { title: `${p.name} – Bookkeeping Workflow` }, lib };
-  const tasks = rows.map((r) => ({ task: r.name, units: r.units, tier: r.tier, reason: r.reason, app: r.app, sop: r.sop }));
+  const tasks = rows.map((r) => ({ task: r.name, units: r.units, minutes: r[mode], tier: r.tier, reason: r.reason, app: r.tier === 'automation' ? r.app : null, sop: r.sop }));
   const md = [
     `# Handover: ${p.name}`,
     '',
@@ -98,7 +103,8 @@ export function handover(p) {
     ...((est?.counts?.accounts || []).map((a) => `- ${a.account} (${a.type === 'cc' ? 'card' : 'bank'}; count basis: ${a.basis})`)),
     '',
     '## Tasks to set up in Workflow',
-    ...tasks.map((t) => `- ${t.task}: ${t.tier === 'automation' ? 'automated' : 'manual'}${t.app ? ` – app: ${t.app.name} ${t.app.url}` : ''}${t.sop?.length ? ` – SOP: ${t.sop.map((s) => s.url).join(', ')}` : ''}`),
+    ...(est?.results?.totals?.[mode] ? [`Estimated team time: ${est.results.totals[mode].hours} hours`] : []),
+    ...tasks.map((t) => `- ${t.task}${Number.isFinite(t.minutes) ? ` (${Number((t.minutes / 60).toFixed(2))} h)` : ''}: ${t.tier === 'automation' ? 'automated' : 'manual'}${t.app ? ` – app: ${t.app.name} ${t.app.url}` : ''}${t.sop?.length ? ` – SOP: ${t.sop.map((s) => s.url).join(', ')}` : ''}`),
   ].join('\n');
   return { client: { name: p.name, segment: p.segment, software: p.software, contact: p.contact, period },
     estimateVersion: est?.version || null, tasks, boardSettings, markdown: md };

@@ -65,23 +65,35 @@ test('client journey: prospect → estimate → approve → proposal → accepte
   const docMail = await call('GET', `/prospects/${p._id}/mail/document-request`);
   assert.match(docMail.data.body, /Amazon/);
   const saved = await call('POST', `/prospects/${p._id}/estimates`, { units: { bank_cat: 300, bank_rec: 6, portal_rec: 3 }, months: ['2026-06', '2026-07', '2026-08'],
-    decisions: { portal_rec: { tier: 'automation', reason: 'Status A' } }, counts: { accounts: [{ account: 'BofA 0463', missing: ['2026-08'], type: 'bank', basis: 'statements' }] } });
+    mode: 'manual', rates: { bank_cat: 2 }, decisions: { portal_rec: { tier: 'automation', reason: 'Status A' } },
+    counts: { accounts: [{ account: 'BofA 0463', missing: ['2026-08'], type: 'bank', basis: 'statements' }] } });
   assert.equal(saved.status, 201);
   const est = saved.data.estimates[0];
   assert.equal(est.results.totals.manual.minutes, est.results.totals.automation.minutes * 2);
   assert.equal((await call('POST', `/prospects/${p._id}/status`, { status: 'proposal_sent' })).status, 400, 'needs an approved estimate');
-  assert.equal((await call('PATCH', `/prospects/${p._id}/estimates/1`, { action: 'approve' })).status, 400, 'needs a price');
-  const ok = await call('PATCH', `/prospects/${p._id}/estimates/1`, { price: { amount: 2500, currency: 'USD' }, proposedDeadline: '2026-12-31', action: 'approve' });
+  assert.equal(est.results.rows.find((row) => row.key === 'bank_cat').manual, 1200);
+  const ok = await call('PATCH', `/prospects/${p._id}/estimates/1`, { action: 'approve' });
   assert.equal(ok.data.status, 'approved');
+  const draft = await call('PUT', `/prospects/${p._id}/client-proposal`, { plans: [
+    { name: 'Lite', scope: 'Bank reconciliations', amount: 500, currency: 'USD', deadline: '2026-12-24', billing: 'monthly' },
+    { name: 'Plus', scope: 'Reconciliations and AR', amount: 750, currency: 'USD', deadline: '2026-12-31', billing: 'monthly' },
+  ] });
+  assert.equal(draft.status, 200);
+  assert.equal(draft.data.clientProposal.estimateVersion, 1);
   const prop = await call('GET', `/prospects/${p._id}/mail/proposal`);
-  assert.match(prop.data.body, /USD 2,500/);
+  assert.match(prop.data.body, /USD 500 \/ month/);
+  assert.match(prop.data.body, /USD 750 \/ month/);
   assert.doesNotMatch(prop.data.body, /hours|Hybrid|Manual/i, 'no internal numbers in the client email');
   assert.equal((await call('GET', `/prospects/${p._id}/handover`)).status, 400);
-  assert.equal((await call('POST', `/prospects/${p._id}/status`, { status: 'accepted' })).status, 200);
+  const { reference, plans } = draft.data.clientProposal;
+  assert.equal((await call('POST', `/prospects/${p._id}/client-proposal/sent`, { reference })).status, 200);
+  assert.equal((await call('POST', `/prospects/${p._id}/client-proposal/selection`, { reference, planId: plans[1].id })).status, 200);
   const pack = await call('GET', `/prospects/${p._id}/handover`);
   assert.equal(pack.data.boardSettings.kind, 'sop-settings');
   assert.ok(pack.data.boardSettings.lib.length > 0);
-  assert.equal((await call('POST', `/prospects/${p._id}/status`, { status: 'lost' })).status, 400, 'lost needs a reason');
+  assert.equal(pack.data.estimateVersion, 1);
+  assert.match(pack.data.markdown, /Accepted plan: Plus/);
+  assert.match(pack.data.markdown, /Estimated team time:/);
 });
 
 test('approvers only: a manager cannot approve', async () => {

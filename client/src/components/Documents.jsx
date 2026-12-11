@@ -76,7 +76,7 @@ export default function Documents({ p, save }) {
     setBusy('');
   };
 
-  const pending = rows.filter((r) => !r.verified).length;
+  const pending = rows.filter((r) => r.type !== 'other' && !r.verified).length;
   return (
     <div className="card">
       <h2>Documents</h2>
@@ -104,12 +104,12 @@ export default function Documents({ p, save }) {
                 <td style={{ maxWidth: 220 }}>{r.name}</td>
                 <td><select value={r.type} onChange={(e) => change(r.key, { type: e.target.value })} disabled={r.type === 'gl'}>
                   {Object.entries(TYPE_LABEL).map(([k, v]) => <option key={k} value={k} disabled={k === 'gl' && r.type !== 'gl'}>{v}</option>)}</select></td>
-                <td>{r.type === 'gl' ? <span className="hint">{r.glLines} transactions</span> : <input list="acct-list" value={r.account || ''} onChange={(e) => change(r.key, { account: e.target.value })} />}</td>
-                <td><input type="month" value={r.month || ''} onChange={(e) => change(r.key, { month: e.target.value })} disabled={r.type === 'gl'} /></td>
-                <td className="num"><input type="number" min="0" style={{ width: 90 }} value={r.count ?? ''} onChange={(e) => change(r.key, { count: e.target.value === '' ? '' : Number(e.target.value) })} disabled={r.type === 'gl'} /></td>
+                <td>{r.type === 'gl' ? <span className="hint">{r.glLines} transactions</span> : r.type === 'other' ? '–' : <input list="acct-list" value={r.account || ''} onChange={(e) => change(r.key, { account: e.target.value })} />}</td>
+                <td>{r.type === 'other' ? '–' : <input type="month" value={r.month || ''} onChange={(e) => change(r.key, { month: e.target.value })} disabled={r.type === 'gl'} />}</td>
+                <td className="num">{r.type === 'other' ? '–' : <input type="number" min="0" style={{ width: 90 }} value={r.count ?? ''} onChange={(e) => change(r.key, { count: e.target.value === '' ? '' : Number(e.target.value) })} disabled={r.type === 'gl'} />}</td>
                 <td className="hint">{[r.start, r.end].filter(Boolean).join(' to ')}</td>
                 <td className="hint" style={{ maxWidth: 260 }}>{r.status}</td>
-                <td><input type="checkbox" checked={!!r.verified} onChange={(e) => verify(r, e.target.checked)} aria-label="Verified" /></td>
+                <td>{r.type === 'other' ? '–' : <input type="checkbox" checked={!!r.verified} onChange={(e) => verify(r, e.target.checked)} aria-label="Verified" />}</td>
                 <td className="row" style={{ flexWrap: 'nowrap' }}>
                   {(r.type === 'bank' || r.type === 'cc') && files.current.has(r.key) && /\.(pdf|png|jpe?g|webp)$/i.test(files.current.get(r.key).name) &&
                     <button className="small" onClick={() => readWithAI(r)} disabled={!!busy}>Read with AI</button>}

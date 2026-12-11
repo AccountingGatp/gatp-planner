@@ -35,6 +35,9 @@ const estimateSchema = new Schema({
   version: { type: Number, required: true },
   status: { type: String, enum: ESTIMATE_STATUSES, default: 'draft' },
   note: String,
+  mode: { type: String, enum: ['automation', 'manual', 'hybrid'], default: 'hybrid' },
+  rates: Mixed,
+  planning: new Schema({ people: Number, hoursPerDay: Number }, { _id: false }),
   months: [String],
   units: Mixed,          // task key -> units
   counts: Mixed,         // summary of countTransactions (basis, accounts, totals, missing months)
@@ -76,8 +79,9 @@ const prospectSchema = new Schema({
   estimates: [estimateSchema],
   clientProposal: {
     type: new Schema({
+      estimateVersion: Number, selectedPlanId: String,
       reference: String, clientName: String, contactName: String, contactEmail: String, sender: String, replyTo: String,
-      plans: [new Schema({ version: Number, name: String, scope: String, amount: Number, currency: String,
+      plans: [new Schema({ id: String, version: Number, name: String, scope: String, amount: Number, currency: String,
         billing: { type: String, enum: ['once', 'monthly'], default: 'once' }, deadline: String, period: String }, { _id: false })],
       sentAt: Date, selectedVersion: Number, selectedAt: Date, selectedBy: String,
     }, { _id: false }),

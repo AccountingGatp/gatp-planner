@@ -152,10 +152,9 @@ Without these two, everything works except the "Read with AI" button.
 3. **Client proposal → Other client actions → Draft document request**. Send it and mark the documents requested.
 4. **Documents**: drop the GL (Excel/CSV), statements (PDF/CSV/Excel/OFX/QBO) or one ZIP. Check each row, fix account names
    (same name + last 4 digits for every file of an account), tick **Verified**, **Save documents**.
-5. **Estimate**: check coverage, untick non-bank accounts, click **Look up automation in Workflow**, choose the team, **Check capacity**,
-   change any Hybrid row with a reason, **Save as version**. Ma'am marks it reviewed; Nikhar sir sets price and date and **Approves**.
-6. **Client proposal**: name each option and link it to an approved estimate. Prepare and send the email. You can attach the downloaded proposal, and a reply-to address adds buttons that open a confirmation email. Mark the proposal sent and record the client's choice when they reply.
-7. **Team handover**: build the work plan from the accepted option and give it to the team lead. Board Builder is optional for teams that want a visual SOP board.
+5. **Internal timeline**: review source coverage, pick the delivery method and check minutes per task. Set team size and daily hours for a planning estimate, or check named staff's availability in Workflow. Save and approve one internal timeline. Revisions can be saved as new versions.
+6. **Client proposal**: after discussing the work, enter each plan's scope, fee, billing frequency and delivery date. All options share the approved internal timeline. Send the prepared email and optionally attach the downloaded proposal. Record the client's choice after they reply.
+7. **Team handover**: build the work plan with the agreed scope from the client's plan and the task hours from the internal timeline. Board Builder is optional for visual SOPs.
 
 Hybrid is only as good as Workflow's tags. Before relying on it, TLs should set **A / YTA / N/A** on every master task and
 add each automation app on Workflow's Automations page. The **Automation catalog** page shows how far each segment is.

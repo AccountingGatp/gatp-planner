@@ -51,6 +51,8 @@ export const ALIASES = {
   type: ['transactiontype', 'type', 'txntype'],
   number: ['num', 'number', 'no', 'transactionnumber', 'refno', 'reference', 'checkno'],
   name: ['name', 'payee', 'customer', 'vendor', 'description', 'memo', 'memodescription'],
+  memo: ['description', 'memodescription', 'memo'],
+  amount: ['amount', 'transactionamount'],
   account: ['distributionaccount', 'account', 'accountname', 'bankaccount', 'fullname'],
   status: ['status', 'categorizationstatus'],
 };
@@ -78,6 +80,7 @@ const skipLine = /^(opening balance|closing balance|beginning balance|ending bal
 export function toGL(rows, map, name) {
   if (map.date < 0 || map.type < 0) throw new Error('Could not find the Date and Transaction Type columns');
   const tx = new Map();
+  const occurrences = new Map();
   let section = '';
   for (const r of rows.slice(map.header + 1)) {
     const date = isoDate(r[map.date]);
@@ -91,8 +94,16 @@ export function toGL(rows, map, name) {
     const account = String((map.account >= 0 ? r[map.account] : '') || section).trim();
     const number = map.number >= 0 ? String(r[map.number] ?? '').trim() : '';
     const payee = map.name >= 0 ? String(r[map.name] ?? '').trim() : '';
-    const key = [date, type, number, payee].join('|');
-    if (!tx.has(key)) tx.set(key, { date, type, accts: new Set(), k: fnv(number + '|' + payee) });
+    const memo = String(r[map.memo] ?? '').trim();
+    const rawAmount = String(r[map.amount] ?? '').replace(/[^\d.+-]/g, '');
+    const amount = rawAmount && Number.isFinite(Number(rawAmount)) ? Math.abs(Number(rawAmount)) : '';
+    const signature = number ? [number, payee] : [payee, memo, amount];
+    const base = JSON.stringify([date, type, ...signature]);
+    const occurrenceKey = JSON.stringify([base, account]);
+    const occurrence = number ? 0 : occurrences.get(occurrenceKey) || 0;
+    if (!number) occurrences.set(occurrenceKey, occurrence + 1);
+    const key = base + '|' + occurrence;
+    if (!tx.has(key)) tx.set(key, { date, type, accts: new Set(), k: fnv(JSON.stringify([...signature, occurrence])) });
     if (account) tx.get(key).accts.add(account);
   }
   const glTx = [...tx.values()].map((t) => [t.date, t.type, [...t.accts].join(' | '), t.k]);
@@ -192,16 +203,28 @@ export function imageFileToDataUrl(file) {
 
 const dateRx = /(\d{1,2}[/-]\d{1,2}[/-]\d{2,4}|\d{4}-\d{2}-\d{2}|[A-Z][a-z]+ \d{1,2}, \d{4})/;
 /** One PDF statement → one row. Known layouts first, then a count of lines that start with a date and carry an amount. */
-export function pdfStatement(pages, type, name) {
+export function pdfStatement(pages, type, name, sourcePath = name) {
   const text = pages.join('\n');
   if (text.replace(/\s/g, '').length < 80) return [{ type, name, account: '', month: '', count: '', start: '', end: '', verified: false, status: 'Scanned PDF – use "Read with AI" or enter the count', scanned: true }];
-  const acct = text.match(/(?:account|card)(?:\s+(?:number|no\.?|ending|ending in))?\s*[:#]?\s*[Xx*•\s-]*(\d[\d\s*-]{2,}\d)/i)?.[1]?.replace(/\D/g, '').slice(-4) || last4(name);
-  const inst = text.split('\n').find((l) => /\b(bank|credit union|american express|capital one|chase|citi|discover|paypal|wells fargo)\b/i.test(l) && l.length < 60)?.trim();
+  const accountNumber = text.match(/account\s+(?:number|no\.?|ending in)\s*[:#]?\s*(?:(?:[Xx*•]+)[ \t-]*)*(\d[\d \t-]{2,}\d)/i)?.[1]
+    || text.match(/ACCOUNT NUMBER\s+STATEMENT PERIOD[^\n]*\n[^\n]*?\b(\d{8,})\b/i)?.[1];
+  const acct = accountNumber?.replace(/\D/g, '').slice(-4) || sourcePath.match(/(?:checking|savings|account|card)[^/\d]*(\d{4})\b/i)?.[1];
+  const inst = /bank of america|bofa/i.test(sourcePath) ? 'Bank of America' : /home depot|citi/i.test(sourcePath) ? 'Citi Home Depot' :
+    /m&t/i.test(sourcePath) ? 'M&T Bank' : /chase/i.test(sourcePath) ? 'Chase' : /paypal/i.test(sourcePath) ? 'PayPal' :
+      text.split('\n').find((l) => /^(Bank of America|American Express|Chase|Citibank|Discover|PayPal|Wells Fargo|Capital One)\b/i.test(l.trim()))?.trim().split(/\s{2,}/)[0];
   let start = '', end = '', count = '', how = '';
   let m = text.match(new RegExp(`(?:statement period|period|statement dates|for)\\s*:?\\s*${dateRx.source}\\s*(?:to|through|–|—|-)\\s*${dateRx.source}`, 'i'))
     || text.match(/Opening\/Closing Date\s*(\d+\/\d+\/\d+)\s*-\s*(\d+\/\d+\/\d+)/i)
     || text.match(/Balance Summary\s*\((\d+\/\d+\/\d+)\s*-\s*(\d+\/\d+\/\d+)\)/i);
   if (m) { start = isoDate(m[1]); end = isoDate(m[2]); }
+  if (!end && inst === 'M&T Bank') {
+    const dates = text.match(/STATEMENT PERIOD[^\n]*\n[^\n]*?(\d{1,2}\/\d{1,2}\/\d{2,4})\s*-\s*(\d{1,2}\/\d{1,2}\/\d{2,4})/i);
+    if (dates) { start = isoDate(dates[1]); end = isoDate(dates[2]); }
+  }
+  if (!end && inst === 'Citi Home Depot') {
+    const closingDate = text.match(/(?<!Next )Closing Date\s+(\d{1,2}\/\d{1,2}\/\d{2,4})/i);
+    if (closingDate) end = isoDate(closingDate[1]);
+  }
   const dep = text.match(/# of deposits\/credits:\s*(\d+)/i), wd = text.match(/# of withdrawals\/debits:\s*(\d+)/i);
   const ids = [...text.matchAll(/\bID:\s*([A-Z0-9]{12,})\b/g)];
   if (dep && wd) { count = Number(dep[1]) + Number(wd[1]); how = 'printed deposit + withdrawal counts'; }
@@ -210,7 +233,7 @@ export function pdfStatement(pages, type, name) {
     count = text.split('\n').filter((l) => /^\s*(?:\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?|\d{4}-\d{2}-\d{2})\s+/.test(l) && /\d[,.]\d{2}\b/.test(l) && !skipLine.test(l.replace(/^\S+\s+/, ''))).length;
     how = 'lines with a date and an amount';
   }
-  return [{ type, name, account: acct ? `${inst || 'Account'} • ${acct}` : '', month: end ? end.slice(0, 7) : '', start, end, count,
+  return [{ type, name, account: acct ? `${inst || 'Account'} • ${acct}` : inst === 'PayPal' ? 'PayPal' : '', month: end ? end.slice(0, 7) : '', start, end, count,
     verified: false, status: `PDF: ${count} (${how}) – check against the statement`, pdfText: text.slice(0, 100000) }];
 }
 
@@ -223,6 +246,7 @@ export async function readSpreadsheet(file) {
 /** Guess the document type from its path inside a ZIP. */
 export function guessType(path) {
   const p = path.toLowerCase();
+  if (/shopify|fareharbou?r/.test(p)) return 'ar';
   if (/general.?ledger|\bgl\b|transaction.?detail/.test(p)) return 'gl';
   if (/credit.?card|\bcard\b|amex|american express|visa|mastercard|chase|citi/.test(p)) return 'cc';
   if (/bank|checking|savings|statement|bofa|paypal|wells|m&t/.test(p)) return 'bank';
@@ -230,7 +254,7 @@ export function guessType(path) {
 }
 
 /** Read one file. Returns { rows, other } – `other` lists files kept aside (e.g. AR reports inside a ZIP). */
-export async function readFile(file, type) {
+export async function readFile(file, type, sourcePath = file.name) {
   const ext = file.name.split('.').pop().toLowerCase();
   if (ext === 'zip') {
     const JSZip = (await import('jszip')).default;
@@ -239,16 +263,20 @@ export async function readFile(file, type) {
     for (const e of Object.values(zip.files)) {
       if (e.dir || e.name.split('/').some((p) => p === '__MACOSX' || p.startsWith('.'))) continue;
       const t = guessType(e.name);
+      if (t === 'ar') {
+        rows.push({ type: 'other', name: e.name, account: '', month: '', count: '', verified: false, status: 'AR reference · kept out of bank and card counts' });
+        continue;
+      }
       if (t === 'other') { other.push(e.name); continue; }
       const blob = await e.async('blob');
-      const res = await readFile(new File([blob], e.name.split('/').pop()), t).catch((err) => ({ rows: [{ type: t, name: e.name, account: '', month: '', count: '', verified: false, status: 'Could not read: ' + err.message }], other: [] }));
+      const res = await readFile(new File([blob], e.name.split('/').pop()), t, e.name).catch((err) => ({ rows: [{ type: t, name: e.name, account: '', month: '', count: '', verified: false, status: 'Could not read: ' + err.message }], other: [] }));
       rows.push(...res.rows); other.push(...res.other);
     }
     return { rows, other };
   }
   if (ext === 'pdf') {
     if (type === 'gl') throw new Error('Upload the GL as Excel or CSV (PDF GLs lose their columns)');
-    return { rows: pdfStatement(await readPDFText(file), type, file.name), other: [] };
+    return { rows: pdfStatement(await readPDFText(file), type, file.name, sourcePath), other: [] };
   }
   if (ext === 'ofx' || ext === 'qbo' || ext === 'qfx') return { rows: readOFX(await file.text(), type, file.name), other: [] };
   let sheets;

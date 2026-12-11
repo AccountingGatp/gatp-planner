@@ -2,9 +2,9 @@ import { Router } from 'express';
 import mongoose from 'mongoose';
 import { ah, HttpError } from '../auth.js';
 import { pm, getSettings, PROSPECT_STATUSES } from '../models/planner.js';
-import { computeEstimate, deadlineCheck } from '../../../shared/estimate.js';
+import { computeEstimate, deadlineCheck, applyTimeStandards, timelineModes } from '../../../shared/estimate.js';
 import { documentRequest, proposal, handover, latestEstimate } from '../services/templates.js';
-import { prepareProposal, proposalEmail, proposalAttachment } from '../services/client-proposal.js';
+import { prepareProposal, proposalEmail, proposalAttachment, proposalPlanId, selectedProposalPlan } from '../services/client-proposal.js';
 
 const r = Router();
 const month = /^\d{4}-\d{2}$/, day = /^\d{4}-\d{2}-\d{2}$/;
@@ -59,13 +59,15 @@ function applyFields(p, b) {
 
 r.get('/prospects', ah(async (req, res) => {
   const filter = PROSPECT_STATUSES.includes(req.query.status) ? { status: req.query.status } : {};
-  const list = await pm().Prospect.find(filter).select('name status segment software deadline periodFrom periodTo contact estimates.version estimates.status estimates.results.totals updatedAt owner')
+  const list = await pm().Prospect.find(filter).select('name status segment software deadline periodFrom periodTo contact estimates.version estimates.status estimates.results.totals estimates.mode clientProposal.sentAt clientProposal.selectedPlanId clientProposal.selectedVersion clientProposal.plans updatedAt owner')
     .sort({ updatedAt: -1 }).limit(500).lean();
   res.json(list.map((p) => {
     const e = p.estimates?.at(-1);
+    const selected = selectedProposalPlan(p.clientProposal);
     return { id: String(p._id), name: p.name, status: p.status, segment: p.segment, software: p.software, deadline: p.deadline,
       period: [p.periodFrom, p.periodTo], contact: p.contact?.name || '', updatedAt: p.updatedAt,
-      latest: e ? { version: e.version, status: e.status, hybridHours: e.results?.totals?.hybrid?.hours } : null };
+      sentAt: p.clientProposal?.sentAt, selectedPlan: selected?.name,
+      latest: e ? { version: e.version, status: e.status, mode: e.mode || "hybrid", workload: e.results?.totals?.[e.mode || "hybrid"]?.hours, hybridHours: e.results?.totals?.hybrid?.hours } : null };
   }));
 }));
 
@@ -121,11 +123,17 @@ r.post('/prospects/:id/estimates', ah(async (req, res) => {
     .map(([k, v]) => [k, { tier: v.tier, note: str(v.note, 300) || '' }]));
   const extras = (Array.isArray(b.extras) ? b.extras : []).slice(0, 50).map((e) => ({ name: str(e.name, 120) || 'Additional task', qty: num(e.qty) || 0, minutes: num(e.minutes) || 0 }));
   const decisions = b.decisions && typeof b.decisions === 'object' ? b.decisions : {};
-  const results = computeEstimate({ tasks, units, decisions, overrides, extras, settings });
+  const rates = Object.fromEntries(Object.entries(b.rates || {}).filter(([key, value]) =>
+    keys.has(key) && typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1440));
+  const sizedTasks = applyTimeStandards(tasks, rates);
+  const mode = timelineModes.includes(b.mode) ? b.mode : 'hybrid';
+  const planning = { people: Math.max(1, Math.min(100, Math.trunc(Number(b.planning?.people) || 1))),
+    hoursPerDay: Math.max(0.5, Math.min(24, Number(b.planning?.hoursPerDay) || settings.hoursPerDay || 8)) };
+  const results = computeEstimate({ tasks: sizedTasks, units, decisions, overrides, extras, settings });
   const cap = b.capacity && Number.isFinite(Number(b.capacity.hours)) ? b.capacity : null;
   const version = (p.estimates.at(-1)?.version || 0) + 1;
   p.estimates.push({ version, status: 'draft', note: str(b.note, 2000), months: strList(b.months, 240), units, counts: b.counts || null,
-    decisions, overrides, extras, tasks, settings, results, capacity: cap, deadline: cap ? deadlineCheck(results.totals, cap, settings) : null,
+    decisions, overrides, extras, mode, rates, planning, tasks: sizedTasks, settings, results, capacity: cap, deadline: cap ? deadlineCheck(results.totals, cap, settings) : null,
     createdBy: req.user.name });
   if (['enquiry', 'meeting', 'documents'].includes(p.status)) p.status = 'estimating';
   log(p, req.user, `Saved estimate v${version} (Hybrid ${results.totals.hybrid.hours} h)`);
@@ -137,7 +145,7 @@ r.patch('/prospects/:id/estimates/:version', ah(async (req, res) => {
   const p = await load(req.params.id);
   const e = p.estimates.find((x) => x.version === Number(req.params.version));
   if (!e) throw new HttpError(404, 'Estimate version not found');
-  if (p.clientProposal?.plans.some((plan) => plan.version === e.version)) {
+  if (p.clientProposal?.estimateVersion === e.version || p.clientProposal?.plans.some((plan) => plan.version === e.version)) {
     throw new HttpError(409, 'This estimate is attached to a client proposal. Save a new estimate version to revise it.');
   }
   const { action, price, proposedDeadline, note } = req.body || {};
@@ -153,7 +161,6 @@ r.patch('/prospects/:id/estimates/:version', ah(async (req, res) => {
     log(p, req.user, `Reviewed estimate v${e.version}`);
   } else if (action === 'approve') {
     if (!req.user.canApprove) throw new HttpError(403, 'Only approvers can approve an estimate');
-    if (!e.price?.amount) throw new HttpError(400, 'Set the price before approving');
     e.status = 'approved'; e.approvedBy = req.user.name; e.approvedAt = new Date();
     if (!p.clientProposal?.sentAt) p.status = 'approved';
     log(p, req.user, `Approved estimate v${e.version}`);
@@ -197,12 +204,12 @@ r.post('/prospects/:id/client-proposal/sent', ah(async (req, res) => {
 r.post('/prospects/:id/client-proposal/selection', ah(async (req, res) => {
   const p = await load(req.params.id);
   const sent = p.clientProposal;
-  const plan = sent?.plans.find((option) => option.version === Number(req.body?.version));
+  const plan = sent?.plans.find((option) => proposalPlanId(option) === String(req.body?.planId ?? req.body?.version));
   if (!sent?.sentAt || sent.reference !== req.body?.reference || !plan || p.status !== 'proposal_sent') {
     throw new HttpError(409, 'Choose a plan from the current sent proposal');
   }
   res.json(await updateProposal(p, req.user, { 'clientProposal.sentAt': sent.sentAt, status: 'proposal_sent' },
-    { 'clientProposal.selectedVersion': plan.version, 'clientProposal.selectedAt': new Date(), 'clientProposal.selectedBy': req.user.name, status: 'accepted' },
+    { 'clientProposal.selectedPlanId': proposalPlanId(plan), 'clientProposal.selectedAt': new Date(), 'clientProposal.selectedBy': req.user.name, status: 'accepted' },
     `Client selected ${plan.name} (${sent.reference})`));
 }));
 
