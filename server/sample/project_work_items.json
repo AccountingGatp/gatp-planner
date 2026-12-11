@@ -1,0 +1,312 @@
+[
+ {
+  "_id": {
+   "$oid": "64d000000000000000000001"
+  },
+  "project": {
+   "$oid": "6affec83763f1cacbcc36719"
+  },
+  "client": {
+   "$oid": "64b000000000000000000001"
+  },
+  "title": "Settlement report download & deposit creation",
+  "category": "AR",
+  "software": "Shopify, Amazon",
+  "automationStatus": true,
+  "links": [
+   {
+    "label": "SOP",
+    "url": "https://docs.google.com/document/d/demo-settlement/edit"
+   }
+  ],
+  "weeklyHours": "10 hr",
+  "active": true
+ },
+ {
+  "_id": {
+   "$oid": "64d000000000000000000002"
+  },
+  "project": {
+   "$oid": "6affec83763f1cacbcc36719"
+  },
+  "client": {
+   "$oid": "64b000000000000000000001"
+  },
+  "title": "Bill updation & bill payment",
+  "category": "AP",
+  "software": "QuickBooks",
+  "automationStatus": true,
+  "links": [
+   {
+    "label": "SOP",
+    "url": "https://docs.google.com/document/d/demo-bill/edit"
+   }
+  ],
+  "weeklyHours": "3 hr",
+  "active": true
+ },
+ {
+  "_id": {
+   "$oid": "64d000000000000000000003"
+  },
+  "project": {
+   "$oid": "6affec83763f1cacbcc36719"
+  },
+  "client": {
+   "$oid": "64b000000000000000000001"
+  },
+  "title": "Bank transaction categorisation through bank feed",
+  "category": "Bank",
+  "software": "QuickBooks",
+  "automationStatus": false,
+  "links": [
+   {
+    "label": "SOP",
+    "url": "https://docs.google.com/document/d/demo-bankfeed/edit"
+   }
+  ],
+  "weeklyHours": "1 hr",
+  "active": true
+ },
+ {
+  "_id": {
+   "$oid": "64d000000000000000000004"
+  },
+  "project": {
+   "$oid": "6affec83763f1cacbcc36719"
+  },
+  "client": {
+   "$oid": "64b000000000000000000001"
+  },
+  "title": "Sales reconciliation with WooCommerce",
+  "category": "AR",
+  "software": "WooCommerce",
+  "automationStatus": false,
+  "links": [],
+  "weeklyHours": "1.5 hr",
+  "active": true
+ },
+ {
+  "_id": {
+   "$oid": "64d000000000000000000005"
+  },
+  "project": {
+   "$oid": "6affec83763f1cacbcc36719"
+  },
+  "client": {
+   "$oid": "64b000000000000000000001"
+  },
+  "title": "Payroll updation",
+  "category": "Payroll",
+  "software": "Gusto",
+  "automationStatus": false,
+  "links": [],
+  "weeklyHours": "1 hr",
+  "active": true
+ },
+ {
+  "_id": {
+   "$oid": "64d000000000000000000006"
+  },
+  "project": {
+   "$oid": "6afff706dd2acbc38db65bec"
+  },
+  "client": {
+   "$oid": "64b000000000000000000002"
+  },
+  "title": "Bank transaction categorisation",
+  "category": "Bank",
+  "software": "QuickBooks",
+  "automationStatus": true,
+  "links": [
+   {
+    "label": "SOP",
+    "url": "https://docs.google.com/document/d/demo-empire-cat/edit"
+   }
+  ],
+  "weeklyHours": "4 hr",
+  "active": true
+ },
+ {
+  "_id": {
+   "$oid": "64d000000000000000000007"
+  },
+  "project": {
+   "$oid": "6afff706dd2acbc38db65bec"
+  },
+  "client": {
+   "$oid": "64b000000000000000000002"
+  },
+  "title": "Payroll updation",
+  "category": "Payroll",
+  "software": "Gusto",
+  "automationStatus": true,
+  "links": [
+   {
+    "label": "SOP",
+    "url": "https://docs.google.com/document/d/demo-empire-payroll/edit"
+   }
+  ],
+  "weeklyHours": "2 hr",
+  "active": true
+ },
+ {
+  "_id": {
+   "$oid": "64d000000000000000000008"
+  },
+  "project": {
+   "$oid": "6afff706dd2acbc38db65bec"
+  },
+  "client": {
+   "$oid": "64b000000000000000000002"
+  },
+  "title": "Month-end entries",
+  "category": "Month end",
+  "software": "QuickBooks",
+  "automationStatus": true,
+  "links": [],
+  "weeklyHours": "2 hr",
+  "active": true
+ },
+ {
+  "_id": {
+   "$oid": "64d000000000000000000009"
+  },
+  "project": {
+   "$oid": "6afff707dd2acbc38db65bf4"
+  },
+  "client": {
+   "$oid": "64b000000000000000000003"
+  },
+  "title": "Bank matching sheet and balance match",
+  "category": "Bank",
+  "software": "Macro",
+  "automationStatus": true,
+  "links": [
+   {
+    "label": "Loom",
+    "url": "https://www.loom.com/share/demo1"
+   }
+  ],
+  "weeklyHours": "3:30",
+  "active": true
+ },
+ {
+  "_id": {
+   "$oid": "64d000000000000000000010"
+  },
+  "project": {
+   "$oid": "6afff707dd2acbc38db65bf4"
+  },
+  "client": {
+   "$oid": "64b000000000000000000003"
+  },
+  "title": "Checking of duplicate invoice updation",
+  "category": "AP",
+  "software": "Avid",
+  "automationStatus": true,
+  "links": [],
+  "weeklyHours": "0:30",
+  "active": true
+ },
+ {
+  "_id": {
+   "$oid": "64d000000000000000000011"
+  },
+  "project": {
+   "$oid": "6afff707dd2acbc38db65bf4"
+  },
+  "client": {
+   "$oid": "64b000000000000000000003"
+  },
+  "title": "Mortgage statements entry",
+  "category": "Loan",
+  "software": "Resman",
+  "automationStatus": false,
+  "links": [],
+  "weeklyHours": "1:00",
+  "active": true
+ },
+ {
+  "_id": {
+   "$oid": "64d000000000000000000012"
+  },
+  "project": {
+   "$oid": "6afff707dd2acbc38db65bf4"
+  },
+  "client": {
+   "$oid": "64b000000000000000000003"
+  },
+  "title": "Intercompany transfers",
+  "category": "IC",
+  "software": "QuickBooks",
+  "automationStatus": false,
+  "links": [],
+  "weeklyHours": "1:30",
+  "active": true
+ },
+ {
+  "_id": {
+   "$oid": "64d000000000000000000013"
+  },
+  "project": {
+   "$oid": "64c000000000000000000004"
+  },
+  "client": {
+   "$oid": "64b000000000000000000004"
+  },
+  "title": "Entering invoices from billing reports",
+  "category": "AR",
+  "software": "All Script",
+  "automationStatus": false,
+  "links": [
+   {
+    "label": "SOP",
+    "url": "https://docs.google.com/document/d/demo-hn-invoice/edit"
+   }
+  ],
+  "weeklyHours": "6 hr",
+  "active": true
+ },
+ {
+  "_id": {
+   "$oid": "64d000000000000000000014"
+  },
+  "project": {
+   "$oid": "64c000000000000000000004"
+  },
+  "client": {
+   "$oid": "64b000000000000000000004"
+  },
+  "title": "AP reconciliation",
+  "category": "AP",
+  "software": "QuickBooks",
+  "automationStatus": false,
+  "links": [
+   {
+    "label": "SOP",
+    "url": "https://docs.google.com/document/d/demo-hn-ap/edit"
+   }
+  ],
+  "weeklyHours": "2 hr",
+  "active": true
+ },
+ {
+  "_id": {
+   "$oid": "64d000000000000000000015"
+  },
+  "project": {
+   "$oid": "64c000000000000000000004"
+  },
+  "client": {
+   "$oid": "64b000000000000000000004"
+  },
+  "title": "Client specific tasks: MSO fee",
+  "category": "Month end",
+  "software": "",
+  "automationStatus": false,
+  "links": [],
+  "weeklyHours": "1 hr",
+  "active": true
+ }
+]

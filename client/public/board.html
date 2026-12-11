@@ -1,0 +1,1565 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GATP Solutions · Bookkeeping Board Builder</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* GATP Solutions theme: burgundy header, burgundy for actions and selection.
+   VOICE: a working tool for a bookkeeping team, calm and exact.
+   IDEA: a Miro-style whiteboard that draws itself from the SOP, then stays editable.
+   PICTURE: the board itself fills the screen; the SOP inputs sit in a side panel.
+   COLOUR and TYPE: steel panel, black ink, white board; board uses only the SOP's 4 key colours. Inter Tight + Inter.
+   LAYOUT: top bar with exports, left inputs panel, canvas with floating toolbar; panel stacks on top below 860px. */
+:root{color-scheme:light dark;
+  --bg:light-dark(#f6f1f2,#161113);--panel:light-dark(#ffffff,#1d2125);--ink:light-dark(#121416,#eef1f3);
+  --muted:light-dark(#5b646c,#9aa4ad);--line:light-dark(#d5dbe0,#2e353b);--accent:#800020;--field:light-dark(#f6f8f9,#262b30);
+  --navy:#4a0e1f;--brand:#800020;--brand-ink:#ffffff;--brand-soft:light-dark(#f8e9ed,#3a1820);--brand-text:light-dark(#800020,#f0a8b8);
+  --board:#ffffff;--dot:#e4e8eb}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,"Segoe UI",Arial,sans-serif;overflow:hidden}
+button,input,textarea,select{font:inherit;color:inherit}
+.app{display:grid;grid-template-rows:auto 1fr;height:100vh}
+header{display:flex;align-items:center;gap:10px;padding:10px 16px;background:var(--navy);color:#fff;flex-wrap:wrap;border-bottom:3px solid #b8324f}
+.brand{display:flex;align-items:center;gap:12px}
+.logo{width:40px;height:40px;border-radius:10px;background:#fff;color:#800020;display:grid;place-items:center;font:700 21px/1 "Inter Tight",Inter,sans-serif;box-shadow:inset 0 -3px 0 rgba(0,0,0,.18)}
+header h1{font:700 19px/1.1 "Inter Tight",Inter,sans-serif;margin:0;letter-spacing:-.01em;color:#fff}
+header .sub{color:#e6c3cc;font-size:12.5px;margin-top:2px}
+header .btn{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.28);color:#fff}
+header .btn:hover{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.5)}
+header .btn.primary{background:#fff;border-color:#fff;color:#800020}
+header .btn.primary:hover{background:#f8e9ed;border-color:#f8e9ed}
+header .btn:focus-visible{outline-color:#fff}
+#bSeg{display:inline-flex;align-items:center;gap:7px}
+#bSeg svg{width:17px;height:17px}
+.grow{flex:1}
+.btn{min-height:38px;padding:7px 13px;border-radius:8px;border:1px solid var(--line);background:var(--panel);cursor:pointer;font-weight:600;font-size:14px;white-space:nowrap}
+.btn:hover{border-color:var(--muted)}
+.btn:focus-visible,.tool:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.btn.primary{background:var(--brand);color:#fff;border-color:var(--brand)}
+.btn.primary:hover{background:#9b1b35;border-color:#9b1b35}
+.btn.small{min-height:32px;padding:4px 10px;font-size:13px}
+.main{display:grid;grid-template-columns:350px minmax(0,1fr);min-height:0}
+aside{background:var(--panel);border-right:1px solid var(--line);overflow-y:auto;padding:16px 16px 40px}
+aside h2{display:flex;align-items:center;gap:8px;font:600 15px/1.2 "Inter Tight",Inter,sans-serif;margin:24px 0 8px;color:var(--ink)}
+.stepn{width:24px;height:24px;border-radius:50%;background:var(--brand-soft);color:var(--brand-text);display:inline-grid;place-items:center;font:700 12.5px/1 Inter;flex:none}
+.segbar{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;background:var(--brand-soft);margin-bottom:14px}
+.segbar svg{width:22px;height:22px;color:var(--brand-text);flex:none}
+.segbar b{display:block;font:600 15px/1.2 "Inter Tight",Inter}
+.segbar span{font-size:12px;color:var(--muted)}
+.segbar .btn{margin-left:auto}
+aside h2:first-child{margin-top:0}
+label.f{display:block;font-size:13px;font-weight:600;margin:10px 0 4px}
+input[type=text],textarea{width:100%;padding:9px 10px;border-radius:8px;border:1px solid var(--line);background:var(--field);font-size:16px}
+textarea{font-size:14px;resize:vertical;min-height:60px}
+.ws{border:1px solid var(--line);border-radius:10px;margin:8px 0;background:var(--field)}
+.ws-h{display:flex;align-items:center;gap:6px;padding:6px 8px}
+.ws-h input[type=checkbox]{width:18px;height:18px;accent-color:var(--brand)}
+.ws-h .nm{flex:1;font-weight:600}
+.ws-h .num{font:600 12px Inter;color:var(--muted);width:22px;text-align:right}
+.ic{width:30px;height:30px;border-radius:6px;border:1px solid var(--line);background:var(--panel);cursor:pointer;font-size:13px;line-height:1}
+.ws-b{padding:0 8px 8px}
+.ws-b textarea{min-height:52px}
+.hint{font-size:12.5px;color:var(--muted);margin:4px 0}
+details.lib summary{cursor:pointer;font-weight:600;font-size:14px;padding:6px 0}
+.notes{font-size:13px;background:var(--field);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-top:10px}
+.notes ul{margin:4px 0 0;padding-left:18px}
+.stage{position:relative;overflow:hidden;background:var(--board);touch-action:none}
+#cv{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:default;user-select:none;-webkit-user-select:none}
+#cv.panning{cursor:grabbing}#cv.connect{cursor:crosshair}#cv.add{cursor:copy}
+.toolbar{position:absolute;left:12px;top:12px;display:flex;gap:4px;padding:5px;background:#fff;border:1px solid #d5dbe0;border-radius:12px;box-shadow:0 4px 18px rgba(0,0,0,.08);flex-wrap:wrap;max-width:calc(100% - 24px);color:#121416;z-index:3}
+.tool{min-width:34px;height:36px;border:0;border-radius:8px;background:transparent;cursor:pointer;font-size:13px;font-weight:600;padding:0 7px;color:#121416}
+.tool:hover{background:#f6f1f2}.tool.on{background:#800020;color:#fff}
+.sep{width:1px;background:#d5dbe0;margin:4px 2px}
+.sw{width:26px;height:26px;border-radius:7px;border:1px solid rgba(0,0,0,.2);cursor:pointer;align-self:center;margin:0 1px}
+.zoom{position:absolute;right:12px;bottom:12px;display:flex;gap:4px;padding:5px;background:#fff;border:1px solid #d5dbe0;border-radius:12px;color:#121416;align-items:center;z-index:3}
+.zoom span{font:600 12px Inter;min-width:44px;text-align:center}
+.help{position:absolute;left:12px;bottom:12px;font-size:12px;color:#5b646c;background:rgba(255,255,255,.9);padding:4px 8px;border-radius:6px;z-index:2}
+#editor{position:absolute;display:none;z-index:5;border:2px solid var(--accent);border-radius:8px;background:rgba(255,255,255,.96);color:#111;text-align:center;resize:none;padding:4px;font-family:Inter,Arial,sans-serif;line-height:1.25;overflow:hidden;min-height:0}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#121416;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:20;max-width:90vw}
+.toast.show{opacity:1}
+.menu{position:relative}
+.menu-pop{position:absolute;right:0;top:calc(100% + 6px);background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.15);padding:6px;display:none;z-index:30;width:290px}
+.menu-pop.open{display:block}
+.menu-pop button{display:block;width:100%;text-align:left;border:0;background:none;padding:9px 10px;border-radius:8px;cursor:pointer;font-size:14px}
+.menu-pop button:hover{background:var(--field)}
+.menu-pop small{display:block;color:var(--muted);font-size:12px;font-weight:400}
+.modal{position:fixed;inset:0;background:rgba(74,14,31,.45);display:none;align-items:center;justify-content:center;z-index:40;padding:16px}
+.modal.open{display:flex}
+.modal .card{background:var(--panel);border-radius:16px;padding:20px;box-shadow:0 24px 60px rgba(74,14,31,.25);width:min(640px,100%);max-height:90vh;overflow:auto}
+.modal textarea{min-height:240px;font:12px/1.4 ui-monospace,Menlo,monospace}
+.modal .card.seg-card{width:min(860px,100%)}
+.seg-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:16px}
+.seg-btn{display:block;text-align:left;border:1px solid var(--line);background:var(--field);border-radius:12px;padding:14px 16px;cursor:pointer}
+.seg-btn:hover{border-color:var(--muted)}
+.seg-btn:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.seg-btn.cur{border-color:var(--brand);box-shadow:inset 0 0 0 1px var(--brand)}
+.seg-btn .t{display:flex;align-items:center;gap:8px;font:600 17px/1.2 "Inter Tight",Inter,sans-serif}
+.seg-btn .ico{width:38px;height:38px;border-radius:10px;background:var(--brand-soft);color:var(--brand-text);display:grid;place-items:center;flex:none}
+.seg-btn .ico svg{width:21px;height:21px}
+.seg-btn:hover .ico{background:var(--brand);color:#fff}
+.seg-btn .n{font:600 12px Inter;color:var(--muted)}
+.seg-btn .d{font-size:13px;color:var(--muted);margin:4px 0 8px}
+.seg-btn .w{font-size:12.5px;line-height:1.45}
+.seg-btn .tag{font-size:11px;font-weight:600;padding:2px 7px;border-radius:99px;background:var(--panel);border:1px solid var(--line);color:var(--muted)}
+@media (max-width:620px){.seg-grid{grid-template-columns:1fr}}
+.main.has-detail{grid-template-columns:350px minmax(0,1fr) 320px}
+aside.detail{border-right:0;border-left:1px solid var(--line);padding:16px}
+.detail .dh{display:flex;align-items:center;gap:8px}
+.detail .dh b{flex:1;font:600 15px/1.2 "Inter Tight",Inter,sans-serif}
+.detail .dstep{font-size:13px;font-weight:600;margin:8px 0 4px;padding:8px 10px;background:var(--brand-soft);border-radius:8px;white-space:pre-wrap}
+.detail input[type=text],.detail textarea{font-size:14px;padding:7px 9px}
+.detail .drow{display:flex;gap:6px;align-items:center}
+.detail .drow .btn{text-decoration:none;color:var(--brand-text);display:inline-flex;align-items:center}
+@media (max-width:860px){.main.has-detail{grid-template-columns:1fr}aside.detail{border-left:0;border-top:1px solid var(--line)}}
+.main.has-detail .help{display:none}
+.lay{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.lay label{display:block;cursor:pointer}
+.lay input{position:absolute;opacity:0;pointer-events:none}
+.lay span{display:block;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--field);font-size:13.5px;line-height:1.25;height:100%}
+.lay small{display:block;color:var(--muted);font-size:11.5px;margin-top:2px}
+.lay input:checked+span{border-color:var(--brand);box-shadow:inset 0 0 0 1px var(--brand);background:var(--brand-soft)}
+.lay input:focus-visible+span{outline:2px solid var(--brand);outline-offset:2px}
+.hide{display:none!important}
+@media (max-width:860px){
+  body{overflow:auto}.app{height:auto;min-height:100vh}
+  .main{grid-template-columns:1fr}
+  aside{border-right:0;border-bottom:1px solid var(--line);max-height:none}
+  .stage{height:78vh}
+  .help{display:none}
+}
+@media (prefers-reduced-motion:reduce){.toast{transition:none}}
+</style>
+</head>
+<body>
+<div class="app">
+<header>
+  <div class="brand"><span class="logo" aria-hidden="true">G</span><div><h1>GATP Solutions</h1><div class="sub">Bookkeeping Board Builder</div></div></div>
+  <div class="grow"></div>
+  <button class="btn" id="bSeg" title="Switch segment"><span id="segIco"></span><b id="segName">Choose segment</b> ▾</button>
+  <button class="btn" id="bOpen" title="Open a saved .json board">Open</button>
+  <input type="file" id="fOpen" accept=".json,application/json" class="hide">
+  <div class="menu">
+    <button class="btn primary" id="bExport" aria-haspopup="true">Export ▾</button>
+    <div class="menu-pop" id="exportMenu" role="menu">
+      <button data-x="drawio" id="xDrawio">draw.io file (.drawio)<small>Fully editable. Import into Miro with its draw.io app</small></button>
+      <button data-x="svg">Editable SVG (.drawio.svg)<small>Opens editable in draw.io; also a picture anywhere</small></button>
+      <button data-x="pptx">PowerPoint (.pptx)<small>Native shapes and arrows, editable in PowerPoint / Google Slides</small></button>
+      <button data-x="png">Image (.png)<small>High resolution, for email or Miro as a picture</small></button>
+      <button data-x="json">Board project (.json)<small>Reopen here later to keep editing</small></button>
+      <button data-x="copy">Copy draw.io XML<small>Paste in draw.io via Extras → Edit Diagram</small></button>
+    </div>
+  </div>
+</header>
+<div class="main">
+<aside id="side">
+  <div class="segbar"><span id="segBarIco"></span><div><b id="segBarName">No segment yet</b><span>Segment in use</span></div><button class="btn small" id="bSeg2">Change</button></div>
+  <h2><span class="stepn">1</span>Client details</h2>
+  <div id="aiBox" class="hide">
+    <label class="f" for="req">Paste the client request (optional)</label>
+    <textarea id="req" placeholder="e.g. New client XYZ Tours LLC. Banks: BofA checking 0463, M&amp;T 7205. Cards: Chase 3025. Sales from Shopify and FareHarbor. Books for 2025–2026."></textarea>
+    <button class="btn small" id="bAI" style="margin-top:6px">Fill inputs from request</button>
+  </div>
+  <label class="f" for="client">Client name</label>
+  <input type="text" id="client" placeholder="e.g. ABCD LLC">
+  <label class="f" for="years">Years in scope</label>
+  <input type="text" id="years">
+  <label id="assetsRow" style="display:flex;gap:8px;align-items:center;margin-top:10px;font-size:14px"><input type="checkbox" id="assets" style="width:18px;height:18px;accent-color:#800020"> Maintenance of Assets &amp; Inventory</label>
+  <div id="layoutBox" class="hide">
+    <span class="f" style="display:block;font-size:13px;font-weight:600;margin:14px 0 6px">Board format</span>
+    <div class="lay" role="radiogroup" aria-label="Board format">
+      <label><input type="radio" name="lay" value="flow"><span><b>Process flow</b><small>GATP standard format</small></span></label>
+      <label><input type="radio" name="lay" value="columns"><span><b>Workstream columns</b><small>Bank, CC, AR… columns</small></span></label>
+    </div>
+  </div>
+  <div class="notes hide" id="flowNote"></div>
+
+  <div id="wsSec">
+  <h2><span class="stepn">2</span>Workstreams</h2>
+  <p class="hint">Tick what's in scope. The arrows set the requested order, which sets the numbers on the board. Add accounts one per line (e.g. <em>BofA Checking 0463</em>) or leave blank for the generic step.</p>
+  <div id="wsList"></div>
+  <div class="addws">
+    <label class="f" for="addWsSel">Add a workstream</label>
+    <div style="display:flex;gap:6px"><select id="addWsSel" style="flex:1;min-height:38px;border-radius:8px;border:1px solid var(--line);background:var(--field);padding:0 8px"></select>
+    <button class="btn small" id="bAddWs2" style="min-height:38px">+ Add</button></div>
+    <p class="hint">Ready-made steps you can edit later under <b>SOP settings → Workstream steps</b>. Added workstreams show a ✕ to remove them.</p>
+  </div>
+  </div>
+
+  <button class="btn primary" id="bGen" style="width:100%;margin-top:12px">Generate board</button>
+  <div class="notes" id="notes"></div>
+
+  <div id="sopSec">
+  <h2><span class="stepn">3</span>SOP settings</h2>
+  <p class="hint">Everything the board says comes from these settings, not from the code. Change them when the SOP changes, then <b>Export settings</b> and share the file so the whole team uses the same version.</p>
+  <div style="display:flex;gap:6px;flex-wrap:wrap">
+    <button class="btn small" id="bExpCfg">Export settings</button>
+    <button class="btn small" id="bImpCfg">Import settings</button>
+    <input type="file" id="fCfg" accept=".json,application/json" class="hide">
+  </div>
+  <details class="lib">
+    <summary>Fixed rows, title and key</summary>
+    <p class="hint">Use [B] for basic (yellow) or [C] for critical via automation (green). &lt;years&gt;, &lt;client&gt;, &lt;segment&gt; and &lt;count&gt; are filled in for you.</p>
+    <div id="cfgList"></div>
+  </details>
+  <details class="lib">
+    <summary>Workstream steps</summary>
+    <p class="hint">One step per line, ending in [B] (basic, yellow) or [C] (critical via automation, green). Use &lt;years&gt; to insert the years. For Bank and CC, the first "List…" step is replaced by account boxes when accounts are given. Saved in this browser.</p>
+    <div id="libList"></div>
+    <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">
+      <button class="btn small" id="bAddWs">+ Custom workstream</button>
+      <button class="btn small" id="bResetLib">Reset to SOP</button>
+    </div>
+  </details>
+  </div>
+</aside>
+
+<section class="stage" id="stage">
+  <svg id="cv" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="#dfe4e8"/></pattern>
+      <marker id="arw" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2b2f33"/></marker>
+      <marker id="arwSel" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#800020"/></marker>
+    </defs>
+    <rect id="bgr" x="-100000" y="-100000" width="200000" height="200000" fill="url(#dots)"/>
+    <g id="vp"></g>
+  </svg>
+  <div class="toolbar" role="toolbar" aria-label="Board tools">
+    <button class="tool on" data-mode="select" title="Select / move (V)">Select</button>
+    <button class="tool" data-mode="add" title="Click the board to add a box (B)">+ Box</button>
+    <button class="tool" data-mode="text" title="Click the board to add text (T)">+ Text</button>
+    <button class="tool" data-mode="connect" title="Drag from one box to another (C)">Arrow</button>
+    <span class="sep"></span>
+    <span class="sw" data-color="purple" title="Name of project" style="background:#a99cf2"></span>
+    <span class="sw" data-color="blue" title="Basic info of project" style="background:#6aaaf0"></span>
+    <span class="sw" data-color="yellow" title="Basic task" style="background:#f5d327"></span>
+    <span class="sw" data-color="green" title="Critical task (via automation)" style="background:#74d07a"></span>
+    <span class="sw" data-color="gray" title="Gray (flow step)" style="background:#d6d6d6"></span>
+    <span class="sw" data-color="pink" title="Pink (exception)" style="background:#f08cb3"></span>
+    <span class="sw" data-color="white" title="White" style="background:#fff"></span>
+    <span class="sep"></span>
+    <button class="tool" id="tBold" title="Bold"><b>B</b></button>
+    <button class="tool" id="tSmaller" title="Smaller text">A−</button>
+    <button class="tool" id="tBigger" title="Bigger text">A+</button>
+    <button class="tool" id="tRoute" title="Re-route selected arrows">Re-route</button>
+    <button class="tool" id="tDel" title="Delete (Del)">Delete</button>
+    <span class="sep"></span>
+    <button class="tool" id="tUndo" title="Undo (Ctrl+Z)">↶</button>
+    <button class="tool" id="tRedo" title="Redo (Ctrl+Shift+Z)">↷</button>
+  </div>
+  <div class="zoom"><button class="tool" id="zOut" title="Zoom out">−</button><span id="zLbl">100%</span><button class="tool" id="zIn" title="Zoom in">+</button><button class="tool" id="zFit" title="Fit board">Fit</button></div>
+  <div class="help">Click a box to add Loom / portal / SOP details · double-click a box, arrow or table to edit · double-click empty space for a new box · drag to pan · Shift-drag to select many · wheel to zoom</div>
+  <textarea id="editor" spellcheck="false"></textarea>
+</section>
+  <aside class="detail hide" id="detail" role="region" aria-label="Step details">
+    <div class="dh"><b>Step details</b><button class="ic" id="dClose" title="Close">✕</button></div>
+    <div class="dstep" id="dStep"></div>
+    <label class="f" for="d_loom">Loom video link</label>
+    <div class="drow"><input type="text" id="d_loom" data-k="loom" placeholder="https://www.loom.com/share/…"><a class="btn small hide" id="go_loom" target="_blank" rel="noopener">Open</a></div>
+    <label class="f" for="d_portal">Portal / software used</label>
+    <input type="text" id="d_portal" data-k="portal" placeholder="e.g. Gusto, Kareo, QuickBooks">
+    <label class="f" for="d_sop">SOP link</label>
+    <div class="drow"><input type="text" id="d_sop" data-k="sop" placeholder="https://…"><a class="btn small hide" id="go_sop" target="_blank" rel="noopener">Open</a></div>
+    <label class="f" for="d_notes">Notes for the team</label>
+    <textarea id="d_notes" data-k="notes" rows="9" placeholder="How we do this step for this client"></textarea>
+    <p class="hint" style="margin-top:8px">Saved with the board. Steps with details show a burgundy <b>i</b> badge.</p>
+  </aside>
+</div>
+</div>
+
+<div class="modal" id="xmlModal"><div class="card">
+  <h2 style="margin:0 0 6px;font:600 18px 'Inter Tight',Inter">draw.io XML</h2>
+  <p class="hint">Copy this. In draw.io choose Extras → Edit Diagram, paste, and press OK. Or save it in a text file named <em>board.drawio</em>.</p>
+  <textarea id="xmlOut" readonly></textarea>
+  <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px"><button class="btn" id="xmlCopy">Copy</button><button class="btn primary" id="xmlClose">Close</button></div>
+</div></div>
+<div class="modal" id="segModal" role="dialog" aria-modal="true" aria-labelledby="segTitle"><div class="card seg-card">
+  <div style="display:flex;align-items:flex-start;gap:12px">
+    <div style="flex:1"><h2 id="segTitle" style="margin:0 0 4px;font:600 20px 'Inter Tight',Inter">Choose a segment</h2>
+    <p class="hint" style="margin:0">Each segment has its own workstreams, settings and saved board. Every step stays editable.</p></div>
+    <button class="btn small hide" id="segClose">Close</button>
+  </div>
+  <div class="seg-grid" id="segGrid"></div>
+</div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+{
+/* ================= constants from the SOP ================= */
+const P = 264, W = 200, H = 80, STEP0 = 344, PITCH = 144, HDR_Y = 200;
+const COLORS = {
+  purple:{fill:'#a99cf2',stroke:'#8b7be3'}, blue:{fill:'#6aaaf0',stroke:'#4b8fdc'},
+  yellow:{fill:'#f5d327',stroke:'#d9b80b'}, green:{fill:'#74d07a',stroke:'#55b45c'},
+  white:{fill:'#ffffff',stroke:'#c4cad0'},
+  gray:{fill:'#d6d6d6',stroke:'#c2c2c2'}, light:{fill:'#f7f7f8',stroke:'#9ba2a9'},
+  pink:{fill:'#f08cb3',stroke:'#e06a9a'}, rose:{fill:'#ffcacd',stroke:'#ef8e95'},
+  sky:{fill:'#c8d9ff',stroke:'#8eaef0'}, paleyellow:{fill:'#fff3a6',stroke:'#e2cf55'}
+};
+const FONT = 'Inter, "Segoe UI", Helvetica, Arial, sans-serif';
+const NUMW = ['Zero','One','Two','Three','Four','Five','Six','Seven','Eight','Nine','Ten','Eleven','Twelve','Thirteen','Fourteen','Fifteen'];
+
+const DEFAULT_LIB = [
+  {key:'bank', name:'Bank', mode:'left', steps:'List bank accounts & collect statements [B]\nBank import into QuickBooks [B]\nMatch balances & fetch missing transactions [C]\nCategorisation done (using AI) [C]\nPrepare uncategorised list [C]', acctHint:'BofA Checking 0463\nBofA Savings 9334'},
+  {key:'cc', name:'CC', mode:'replace', steps:'List credit cards & collect statements [B]\nCC import into QuickBooks [B]\nMatch balances & fetch missing transactions [C]\nCategorisation done (using AI) [C]\nPrepare uncategorised list [C]', acctHint:'Chase Business Card 3025'},
+  {key:'ar', name:'AR', mode:'prepend', steps:'Get invoice details from client [B]\nUpdate invoices & apply payments [B]\nMove bank deposits to clearing account [B]\nClear through Receive Payments [C]', acctHint:'Shopify\nFareHarbor'},
+  {key:'loan', name:'Loan', mode:'prepend', steps:'Check missing loan statements [C]\nUpdate loan transactions from bank through AI [C]', acctHint:'Lender name'},
+  {key:'payroll', name:'Payroll', mode:'prepend', steps:'Get payroll reports / portal access [B]\nCheck portal & update through AI [B]', acctHint:'Payroll provider (e.g. Gusto)'},
+  {key:'ap', name:'AP', mode:'prepend', optional:true, steps:'Get bills from client [B]\nEnter bills & apply payments [B]\nMatch vendor balances [C]', acctHint:'Vendor'}
+];
+/* ================= segments: the common base + segment-specific workstreams ================= */
+const clone = o => JSON.parse(JSON.stringify(o));
+const baseWs = k => clone(DEFAULT_LIB.find(l => l.key===k));
+const WS_PLATFORM = {key:'platform', name:'Platform', mode:'replace', steps:'List sales platforms & get report access [B]\nDownload sales & payout reports [B]\nRecord sales, fees & refunds through AI [C]\nMatch payouts to bank deposits [C]', acctHint:'eBay\nAmazon'};
+const WS_AR_HC = {key:'ar', name:'AR', mode:'prepend', steps:'Get invoice / claim details from client [B]\nRecord portal payments [B]\nRecord insurance payments [B]\nMove bank deposits to clearing account [B]\nClear through Receive Payments [C]', acctHint:'Patient portal\nInsurance payer'};
+const WS_INTERCO = {key:'interco', name:'Intercompany', mode:'replace', steps:'List intercompany entities [B]\nRecord intercompany transfers [B]\nMatch intercompany balances [C]', acctHint:'Sister company LLC'};
+const WS_RELATED = {key:'related', name:'Due to / from related parties', mode:'replace', steps:'List related parties [B]\nRecord due to / due from transactions [B]\nMatch related-party balances [C]', acctHint:'Owner / related party name'};
+/* Health Business OS (as per the approved PNG): 11 workstreams, TPA list, Month End Close 10a–10f, closing bar 12–15 */
+const HC_LIB = [
+  {key:'bank', name:'Bank', mode:'left', steps:'List bank accounts & collect statements [B]\nBank import into QuickBooks [B]\nMatch balances & fetch missing transactions [C]\nCategorisation done (using AI) [C]\nPrepare uncategorised list [C]', acctHint:'FSBN Checking 1234'},
+  {key:'cc', name:'CC', mode:'replace', steps:'List credit cards & collect statements [B]\nCC import into QuickBooks [B]\nMatch balances & fetch missing transactions [C]\nCategorisation done (using AI) [C]\nPrepare uncategorised list [C]', acctHint:'Pex Card'},
+  {key:'payroll', name:'Payroll', mode:'prepend', steps:'Get payroll reports / portal access [B]\nCheck portal & update through AI [B]\nReconcile payroll liabilities to GL [C]', acctHint:'Paychex'},
+  {key:'ar', name:'AR', mode:'prepend', steps:'Get patient & insurance billing reports (EHR / PM) [B]\nUpdate invoices & apply payments [B]\nMove bank deposits to clearing account [B]\nClear through Receive Payments [C]', acctHint:'Allscripts'},
+  {key:'ap', name:'AP', mode:'prepend', steps:'Get bills from client [B]\nEnter bills & apply payments [B]\nMatch vendor balances [C]', acctHint:'Vendor'},
+  {key:'ic', name:'IC', mode:'prepend', steps:'List related entities & IC accounts [B]\nRecord due to / due from entries [B]\nReconcile IC balances across entities [C]\nClear IC differences [C]', acctHint:'Sister entity'},
+  {key:'tpa', name:'TPA', mode:'prepend', steps:'Get TPA reports / portal access [B]\nRecord claims, fees & funding [B]\nMatch TPA remittances to bank [C]\nReconcile TPA balance to statement [C]', acctHint:'Pharma Force\nWells Partner'},
+  {key:'loan', name:'Loan', mode:'prepend', steps:'Check missing loan statements [C]\nUpdate loan transactions from bank through AI [C]\nMatch loan balance to statement [C]', acctHint:'Lender name'},
+  {key:'assets', name:'Assets', mode:'prepend', steps:'Maintain fixed asset register [B]\nCapitalise new purchases (medical equipment) [B]\nRecord disposals & transfers [B]\nMatch asset register to GL [C]', acctHint:'Asset class'},
+  {key:'mec', name:'Month End Close', mode:'frame', steps:'Depreciation [C]\nAmortization [C]\nInterest [C]\nPrepaids [C]\nAccruals [C]\nMonthly Allocations [C]\n- MSO fee [C]\n- Reimbursement [C]\n- Encounter fee [C]\n- Expenses [C]', acctHint:''},
+  {key:'taxes', name:'Taxes', mode:'prepend', steps:'Check payroll tax filings [B]\nTrack property & franchise taxes [B]\nPrepare 1099 vendor list [B]\nTax-ready trial balance for CPA [C]', acctHint:'State / authority'}
+];
+/* Real Estate OS (tasks shared by Anjali ma'am; details from the Hamilton task list) */
+const RE_LIB = [
+  {key:'ap', name:'AP – Bill updation & Bill backs', mode:'prepend', steps:'Collect bills from email / AP invoice tool [B]\nCheck for duplicate invoices [B]\nUpdate bills per property [B]\nPrepare bill-back sheet & invoices [B]\nMatch bills to books [C]', acctHint:'Property name'},
+  {key:'bank', name:'Bank & CC', mode:'left', steps:'List bank accounts & credit cards [B]\nUpdate banks & credit cards in books [B]\nPrepare bank matching sheet (macro) [C]\nCheck Propertyware deposits [B]\nMatch balances & fetch missing transactions [C]', acctHint:'Operating account 1234\nAmex 1001'},
+  {key:'appay', name:'AP Payment', mode:'prepend', steps:'Review pending payment sheet [B]\nProcess AP payments per property [B]\nUpdate cashed / not cashed status [B]\nCheck no bank balance goes negative [C]', acctHint:'Payment platform'},
+  {key:'mortgage', name:'Mortgage updation', mode:'prepend', steps:'Collect mortgage statements [B]\nEnter mortgage payments (principal, interest, escrow) [B]\nMatch mortgage balance to statement [C]', acctHint:'Lender name'},
+  {key:'ampm', name:'AM/PM Fees', mode:'prepend', steps:'Calculate asset / property management fees [B]\nPost management fee entries per property [B]\nMatch fees to management agreement [C]', acctHint:'Property name'},
+  {key:'payrealloc', name:'Payroll Reallocation', mode:'prepend', steps:'Get payroll allocation report [B]\nReallocate payroll by property [B]\nMatch reallocated totals to payroll [C]', acctHint:'Property name'},
+  {key:'payroll', name:'Payroll updation', mode:'prepend', steps:'Get payroll reports / portal access [B]\nUpdate payroll in books [B]\nMatch payroll to bank [C]', acctHint:'Payroll provider (e.g. ADP)'},
+  {key:'utility', name:'Utility billing for reimbursement', mode:'prepend', steps:'Collect utility bills [B]\nPrepare utility billing sheet (house meter & vacant split) [B]\nCharge back to properties / tenants [B]\nGet approval & import billing [B]\nTrack reimbursements received [C]', acctHint:'Utility provider'},
+  {key:'interco', name:'Intercompany', mode:'prepend', optional:true, steps:'Record intercompany transfers [B]\nMatch intercompany balances [C]', acctHint:'Sister entity'}
+];
+/* E-commerce OS (tasks shared by Anjali ma'am; SOPs from the LXP Enterprises task list) */
+const EC_LIB = [
+  {key:'settle', name:'AR – Marketplace settlements & payout matching', mode:'prepend', steps:'Download settlement / payout reports (Shopify, Amazon etc.) [B]\nCreate deposits from settlements (gross) [C]\nMatch payouts to bank deposits [C]\nClear marketplace clearing account to zero [C]', acctHint:'Shopify\nAmazon'},
+  {key:'sales', name:'Sales updation', mode:'prepend', steps:'Download sales report from the store [B]\nRecord sales, shipping & discounts [B]\nReconcile sales with store report [C]', acctHint:'WooCommerce'},
+  {key:'fees', name:'Merchant & payment gateway fees', mode:'prepend', steps:'Download fee reports (Stripe, PayPal, Shopify Payments) [B]\nRecord merchant & gateway fees [B]\nRecord reserves held / released [B]\nMatch fees to payout reports [C]', acctHint:'Stripe\nPayPal'},
+  {key:'refunds', name:'Refunds, Returns & Chargebacks', mode:'prepend', steps:'Download refund, return & chargeback reports [B]\nRecord refunds & returns (contra-sales) [B]\nRecord chargebacks & disputes [B]\nMatch refunds to payouts [C]', acctHint:'Platform'},
+  {key:'ap', name:'AP – Bill updation & Vendor payments', mode:'prepend', steps:'Check mail / WhatsApp for new bills [B]\nEnter bills in QuickBooks [B]\nPay vendors & mark bill payments [B]\nReview open A/P & vendor balances [C]', acctHint:'Vendor'},
+  {key:'inventory', name:'Inventory / COGS updation', mode:'prepend', steps:'Record inventory & raw material purchases [B]\nGet month-end stock count [B]\nCalculate COGS (opening + purchases − closing) [C]\nPost COGS & inventory adjustment JE [C]', acctHint:'Warehouse / location'},
+  {key:'bank', name:'Bank & CC', mode:'left', steps:'List bank accounts & credit cards [B]\nBank feed categorisation in QuickBooks [C]\nMatch balances & fetch missing transactions [C]\nSend uncategorised list to client (weekly status) [B]', acctHint:'BofA Checking 1234\nAmex 1001'},
+  {key:'payroll', name:'Payroll updation', mode:'prepend', steps:'Get payroll reports / portal access [B]\nUpdate payroll in books [B]\nReconcile payroll liabilities [C]', acctHint:'Payroll provider (e.g. Gusto)'},
+  {key:'loan', name:'Loans', mode:'prepend', steps:'Collect loan statements (Shopify Capital etc.) [B]\nRecord loan repayments & interest [B]\nMatch loan balance to statement [C]', acctHint:'Shopify Capital'},
+  {key:'mec', name:'Month End Close', mode:'frame', steps:'Accruals [C]\nPrepaids [C]\nInventory adjustments [C]\nDepreciation [C]', acctHint:''},
+  {key:'taxes', name:'Taxes', mode:'prepend', steps:'Sales tax – state-wise nexus & filing [C]\nPrepare 1099 vendor list [B]\nIncome tax – year-end package for CPA [B]', acctHint:'State'}
+];
+const SEGMENTS = {
+  healthcare:{name:'Healthcare', ver:2, blurb:'Health Business OS: 11 workstreams incl. TPA, Assets, Month End Close and Taxes, with SOPs from the task list attached to each step.',
+    lib:clone(HC_LIB), closingBar:true, noAssetsBox:true,
+    defaults:{client:'Health Business', accts:{tpa:'Pharma Force\nPharma Buddies\nWells Partner\nPRXP\nAccredo / Verity\nWalgreens'}},
+    cfg:{setup:'', stage1:'Stage 1: Communication & fetching docs [B]', title:'<client> – Bookkeeping Workflow', subtitle:'<count> workstreams flow into reconciliation, then reviewed financials',
+      closing:'Send mail for pending transactions, then update books [C]\nReconciliation [C]\nClass-wise Balance Sheet [C]\nClinic-wise Financials [C]\nReview through AI & Financials [C]'}},
+  ecommerce:{name:'E-commerce', ver:2, layout:'columns', blurb:'E-commerce OS: marketplace settlements, sales, fees, refunds, AP, inventory/COGS, bank, payroll, loans, month end and taxes, with SOPs and Loom videos attached. The QBO payout flow is still available.',
+    lib:clone(EC_LIB), closingBar:true, noAssetsBox:true,
+    defaults:{client:'E-commerce Business'},
+    cfg:{setup:'', stage1:'Stage 1: Communication & fetching docs [B]', title:'<client> – Bookkeeping Workflow', subtitle:'<count> workstreams flow into reconciliation, then channel & product financials',
+      closing:'Send mail for pending transactions, then update books [C]\nReconciliation of all above workstreams [C]\nFinancials (channel-wise & product-wise) [C]'}},
+  realestate:{name:'Real Estate', ver:2, layout:'columns', blurb:'Real Estate OS: AP & bill backs, Bank & CC, AP payment, mortgage, AM/PM fees, payroll, utility billing, then reconciliation and financials. The all-clients process flow is still available.',
+    lib:clone(RE_LIB), closingBar:true, noAssetsBox:true,
+    defaults:{client:'Real Estate Business'},
+    cfg:{setup:'', stage1:'Stage 1: Communication & fetching docs [B]', title:'<client> – Bookkeeping Workflow', subtitle:'<count> workstreams flow into reconciliation, then financials',
+      closing:'Send mail for pending transactions, then update books [C]\nReconciliation of all above workstreams [C]\nFinancials (P&L review & dashboard report) [C]'}},
+  cleanup:{name:'Clean-up', blurb:'General base steps, for clients whose books need fixing and setting up.',
+    lib:clone(DEFAULT_LIB)}
+};
+const SEG_ORDER = ['healthcare','ecommerce','realestate','cleanup'];
+
+/* ================= SOPs attached to board steps (from "Healthnomic & _Complete task list" → Task List-Healthnomics) =================
+   Key = box text without its number (lower case). Each entry fills the box's Step details: SOP link, portal and team notes. */
+const G = id => 'https://docs.google.com/document/d/' + id + '/edit';
+const KB = p => 'https://app2.karbonhq.com/SNhN2szkD7H#/work/' + p;
+const SOP_LINKS = {
+  healthcare:{
+    // Bank
+    'list bank accounts & collect statements':{sop:G('1WJ_wmN41r7tkEncrcpUjt1Niny2kP_wew3NU50BZJTU'), name:'Bank statement download', task:'FSBN bank statements download', freq:'Monthly'},
+    'bank import into quickbooks':{sop:G('1yVu6UimvUuYFRx66cGkBdDMJgFk9oezdw2SSDfdV0n4'), name:'Bank Transactions updation', task:'Bank transaction updation', freq:'Weekly · Thursday & Friday', owner:'Anushree / Simran / Naval', karbon:KB('2ShQbG6Tp1JX'), portal:'QuickBooks'},
+    'match balances & fetch missing transactions':{sop:G('1evE5bGYeX-FycOqouNVgCCWDb9zt6X4j1J5SpApLLmA'), name:'Bank & CC Balance Match', task:'Bank balance match for all bank accounts and credit card', freq:'Weekly · 2nd & 3rd', owner:'Anushree / Simran / Naval', karbon:KB('39glmm71RyMk'),
+      also:[['Bank Matching & Reconciliation (sheet)','https://docs.google.com/spreadsheets/d/1N7K6LQVjXa8JqnriAVk86pHSeqVQrujvUqkfsKDaKLI/edit?gid=1561581024']]},
+    'categorisation done (using ai)':{sop:G('1_cSQ2sC2GYkWaICzPMAEiZEG-HavJgbGRFydseHz0B4'), name:'Unassigned Transactions Clearing', task:'Unclassified Transactions', freq:'Weekly & Monthly · Thursday & Friday, 9th'},
+    // CC
+    'list credit cards & collect statements':{sop:G('1nXSvImrk1kMW14cRitLDHkV3SLK-4uC8Bm8472MDbLM'), name:'Pex Card', task:'Pex card', freq:'Weekly', portal:'Pex'},
+    // Payroll
+    'get payroll reports / portal access':{sop:G('12KL-VlODUQV520Ep2cxQbVsc3Lio1Po9Sc6rdHBEGKg'), name:'Healthnomics Payroll', task:'Payroll Updation', freq:'Bi-monthly · 15th & 31st', owner:'Simran', karbon:KB('dPXZ4PrD36j'), portal:'Paychex'},
+    'check portal & update through ai':{sop:G('1g6BfLQswuIFzRxxpkWSVswhJgVKzDwKgmdcHY7cfTLg'), name:'Payroll updation SOP', task:'Payroll Payments', freq:'Bi-monthly · 15th & 31st', owner:'Simran', karbon:KB('dPXZ4PrD36j'), portal:'Paychex',
+      also:[['Healthnomics Payroll', G('12KL-VlODUQV520Ep2cxQbVsc3Lio1Po9Sc6rdHBEGKg')]]},
+    // AR
+    'get patient & insurance billing reports (ehr / pm)':{sop:G('1O1DHxx0NAIEBYHBRJb_IsBBcKVpfDDJyhRqSRlVXjBM'), name:'SOP for Creating and Importing Invoice Sheet_Post Date wise', task:'Entering invoices', freq:'Weekly · Monday', owner:'Anjali / Hema', karbon:KB('46tbHvygM1ht/tasks'), portal:'All Script',
+      also:[['SOP for Creating and Importing Invoice Sheet_SVC date wise', G('1FypwNl58LpWdQHzzLrlHkTne7_r2lX7IZ54Xm8Ak7Nw')], ['Updated SOP: MS Sheet and invoice creation', G('1Z0FBRgmWLGN9W9K5UAwsjAClYdJN_BcS')], ['Claude prompt (invoices)','https://claude.ai/public/artifacts/1937f50d-2b5d-4f65-ab9f-af54db86f9f9']]},
+    'update invoices & apply payments':{sop:G('1xLSHo3AyqqYeShIyXfPfHUm3K2v-kbpE76SZLN6uRqM'), name:'Payment Process', task:'Payment', freq:'Weekly · Wednesday & Thursday', owner:'Anjali / Hema', karbon:KB('ksN6z7NL2wc/tasks'),
+      also:[['Linking credit notes with its relevant invoices (Credit Note, weekly Tuesday)', G('1GDa5VDMWD73-wq5RwGbklgybg48C0NvSagD3EIfmsJc')], ['Modify Invoice from Non 340B to 340B and vice versa (monthly)', G('1KGXceQWTpADo3KxBQrOvupaKsQLgOlcdYHUeSrW1Ln0')], ['Updated SOP: HN_Payment Process_Claude', G('1Sp_dmfgnJFb1eutgzCzQdVw7K5d_9YpPCZbt3Zrq-00')]]},
+    'move bank deposits to clearing account':{sop:G('1myusBIENIUQOkCEAgBrA3r69Wv3eD2zT'), name:'7843 Deposits', task:'Deposit', freq:'Daily', owner:'Anjali / Hema', karbon:KB('36rVHDJMGQwq'),
+      extra:'Other deposit SOPs in the task list (Insurance company, Remote/Pending, Phreesia, Loyal, Unposted) are to be attached later. TPA deposits are under 7. TPA.'},
+    'clear through receive payments':{sop:G('16G194Jb5KwmwFXnPn1T0jKBtpn5TF_g30num8R8gT18'), name:'Invoice Reconcilation macro', task:'Sales Reconciliation', freq:'Weekly & Monthly · Tuesday & 3rd of next month', owner:'Anjali / Hema', karbon:KB('46tbHvygM1ht/tasks'),
+      also:[['SOP for creation macro for Allscript and QBO comparison (AR Reconciliation)', G('1vsI4konzbz8tB4zqRztP4AU0MwithNpfep4v71P78t8')], ['AR AP Reconciliation (daily)', G('1GkNK4a-OYDkjpHlZrbmuEaJxtPA6rdAz7rgZajS6qRM')]]},
+    // AP
+    'get bills from client':{sop:G('1A8IsI29EL0DSlIU4SY72STTr8YG4ZQasdnIKXWFsCPM'), name:'Bill Recording', task:'Bill Entering', freq:'Weekly · Monday', owner:'Anushree / Simran / Naval', karbon:KB('4nCPsqGNLvvZ/tasks'), portal:'Dext',
+      also:[['Bill Import Sheet Preparation', G('1ap0vV6epi0oWSJnwLjxwvhHIUBhMIR74n3GqyzUdPBQ')]]},
+    'enter bills & apply payments':{sop:G('1n6U0FIWR52_JEY5eaAFc3ketsRkHCNy2Kikkevv24pE'), name:'Marking Bill Payments', task:'Bill payment', freq:'Weekly · Tuesday', owner:'Anushree / Simran / Naval', karbon:KB('4pXkjDPjGtJj'), portal:'Saasant',
+      also:[['Making Bill payments using Saasant', G('12LrROLlLfNlgevOGdf8ZKr1GPuf90rZspaAGHbek2YE')]]},
+    'match vendor balances':{sop:G('1yz1c2a5iIYbmCLHAcLkV9Kuj3GIurPk5-_Z6X2i1XfA'), name:'AP reconciliation', task:'AP Reconciliation', freq:'Weekly & Monthly · Wednesday', owner:'Anushree / Simran / Naval',
+      also:[['Uncleared AP payments', G('1AcidA2fXQe2Lx2C1tNdKx4kLG2t6W1Ok4hlE9VZCspM')], ['Uncleared AP (sheet)','https://docs.google.com/spreadsheets/d/1NH2QoVkq3RgfIRDoF4gkeP7Un66amci1fJVNm8iBp0o/edit?gid=2141446664']]},
+    // IC
+    'reconcile ic balances across entities':{sop:G('1bpFtTpBPstgiSi4odvyxnwAdLowzDZdoj-LbVerHcY4'), name:'Intercompany Loan Reconciliation', task:'Intercompany', freq:'Weekly & Monthly · Tuesday & Wednesday'},
+    // TPA (each TPA box gets its own SOP)
+    'pharma force':{sop:G('1rqvmR6HWYwb_Uqbi3xxroddKCb53wtNU6kVjDbxGnYA'), name:'Pharma Force SOP', task:'Pharma Force deposit', freq:'Monthly', extra:'Deposit account: 8990'},
+    'wells partner':{sop:G('103K4V_eSgf4pjruD2nHavyW1-YSCM9fWjqAXxsLsM_M'), name:'WellsPartner TPA Deposit', task:'Wellspartner TPA deposit', freq:'Monthly', extra:'Deposit account: 8990'},
+    'accredo / verity':{sop:G('1H6iEbJK7ndWeNaJYHOEQB9odKKObdtCd5j1KokZqcwY'), name:'ACCREDO TPA', task:'Accredo TPA deposit (Verity)', freq:'Monthly', extra:'Deposit account: 8990'},
+    'match tpa remittances to bank':{sop:G('188FGFGLBG1PtoxpUb_iMKs12jj7IoK55c2mxR9aD0K8'), name:'8990 - 8990 TPA Payments Updation', task:'Deposit (8990 TPA payments)', freq:'Daily'},
+    // Loan
+    'match loan balance to statement':{sop:G('1W-I5DbUWyvcClFZE0FxSGG707QtkFJ_XmOM1lGVf-Qk'), name:'Loan Reconciliation', task:'Loan Reconciliation'},
+    // Month End Close
+    'month end close':{sop:G('1APtCVABn9egQyQTBYdQGnHObIlo7BlOCnPSKcPYi3JI'), name:'Month Closure Part', task:'Month Closure'},
+    'interest':{sop:G('1Z_Gl4qQPZEi1be6e88DsioJ9khYaEM1MTpmvZtYcHAE'), name:'Interest Expenses JE update', task:'Interest Exp update'},
+    'monthly allocations':{sop:G('1aHCQu8fHCr0x0HaViSq_zLRITCCc11koEzBl-Aw0hL8'), name:'Monthly Expenses Allocation', task:'Monthly Invoice/Bill Recording'},
+    'mso fee':{sop:G('1SAjI3kFEfqdLT6biFkQd2NDRX7caRE2K2EQjPMbiXT4'), name:'MSO Fee Updation in books', task:'MSO Fee', freq:'Monthly'},
+    'reimbursement':{sop:G('1ByTlVSML2GLHIZ32nbiLBT6ausz9VWZF7AsNY38wVpU'), name:'Reimbursement Updation in books', task:'Reimbursement 74%', freq:'Monthly'},
+    'encounter fee':{sop:G('10Z-moXuMQ9IzJLSyOe82tLyPTEOBkVRmyuMNeVpvnoQ'), name:'Encounter fee updation in books / Encounter Fee classwise', task:'Encounter fee', freq:'Monthly'},
+    'expenses':{sop:G('1aHCQu8fHCr0x0HaViSq_zLRITCCc11koEzBl-Aw0hL8'), name:'Monthly Expenses Allocation', task:'Monthly Invoice/Bill Recording'},
+    // Closing row
+    'reconciliation':{sop:G('1_R7P6FWeqk-kRCPlPbwemH2pnS_1vDNsLIXlfF3NQVQ'), name:'Bank Reconciliation', task:'Bank reconciliation', freq:'Weekly · Friday', owner:'Simran / Naval', karbon:KB('4p23vctxtcXt/tasks'),
+      also:[['Net Off SOP', G('1vEg8DNkxAD3VSSfb3gye64-wCekN2GywBjfMSuAzmwM')]]},
+    'class-wise balance sheet':{sop:G('1XK7nbCMJ82cwUTig7q3LQ1q7Ca6P4fhqCfosoVSsnqA'), name:'Consolidation Macro', task:'Consolidation macro'},
+    'clinic-wise financials':{sop:G('1SiV3Y67ANLs0XhB6OoLZeTmCxPg59iPVG68Nmz4UDzA'), name:'Process for Preparation of Management Report', task:'Clinic wise financial'},
+    'review through ai & financials':{sop:G('1ysEtqQ9U5rESjmM5-pDuu8lyRknK58DevBJMZA5VqBQ'), name:'Books Review & Monthly Closure', task:'Keeper Review'}
+  }
+};
+const LOOM = 'Loom video available – link not in the task list yet';
+const SOPDOC = 'SOP available – link not in the task list yet';
+const LM = id => 'https://www.loom.com/share/' + id;
+SOP_LINKS.ecommerce = {
+  'create deposits from settlements (gross)':{sop:'https://docs.google.com/document/d/1m29PDtXfNA5bm11aMY8SYofTFSqjrXRW/edit', loom:'https://loom.com/share/b30f0b22b4a047deb9171abdfe8dc474', name:'Sezzle & Greenway Deposits Creation (SOP + Automation SOP)', task:'Sezzle & Greenway Deposits Creation', freq:'Daily · 10 hr weekly', portal:'WooCommerce, Sezzle & Greenway'},
+  'match payouts to bank deposits':{sop:G('1KGKmQQyRrjv00lH3AjduEg6xIrLWXyqF711F5HBF8-Y'), name:'Authorize.net deposits (FCB)', task:'Authorize net deposits (FCB)', portal:'Authorize.net'},
+  'clear marketplace clearing account to zero':{sop:'https://docs.google.com/document/d/1m29PDtXfNA5bm11aMY8SYofTFSqjrXRW/edit', name:'Greenway Clearing Account Reconciliation', task:'Greenway / Sezzle clearing reconciliation', freq:'Daily'},
+  'reconcile sales with store report':{sop:G('15LVRbdDWR8uX7aop-wNe8wHsvTMrE9gniKy6mHA5PGk'), name:'Sales Reconciliation (Automation & Manual)', task:'Sales Reconciliation / Reconciliation of sales with WooCommerce', freq:'Monthly · 1.5 hr', portal:'QuickBooks & WooCommerce'},
+  'record merchant & gateway fees':{sop:'https://docs.google.com/document/d/1c18eaRTwtJd4UPnn5FOmP-Lh0O653foX/edit', name:'Greenway / Sezzle Refunds & Fees Updation', task:'Greenway/Sezzle Refunds/Fees Updation', freq:'Daily / Weekly · Friday · 2.5 hr', portal:'M Reports'},
+  'record reserves held / released':{sop:'https://docs.google.com/document/d/1c18eaRTwtJd4UPnn5FOmP-Lh0O653foX/edit', name:'Greenway Fees and reserves updation', task:'Greenway Fees and reserves updation', freq:'Weekly · 0.5 hr'},
+  'record refunds & returns (contra-sales)':{sop:'https://docs.google.com/document/d/1c18eaRTwtJd4UPnn5FOmP-Lh0O653foX/edit', name:'Greenway / Sezzle Refunds & Fees Updation', task:'Greenway/Sezzle Refunds/Fees Updation', freq:'Daily / Weekly · Friday', portal:'M Reports'},
+  'check mail / whatsapp for new bills':{sop:G('1kGNM1KqK2Xt8M5SduUELE-0-UVBp3hKCkXWnpzm6zuY'), loom:LM('901daa062261444bb8a9aa8cc97dc206'), name:'Mail & WhatsApp group checking', task:'Mail & LXP WhatsApp group msg. checking', freq:'Daily · 10–15 min', portal:'Accounting ID & WhatsApp group'},
+  'enter bills in quickbooks':{sop:G('1CvtqL5S3DsWxhL9gYozLxCwNT0DwLd_zjkQtQhdONAI'), loom:LM('03f2b491f10b42f1901007de18acd714'), name:'LXP Bill updation SOP', task:'Bill Updation & Bill Payment', freq:'Daily, on client intimation · 2–3 hr weekly', portal:'QuickBooks & Google Drive'},
+  'pay vendors & mark bill payments':{sop:G('1CvtqL5S3DsWxhL9gYozLxCwNT0DwLd_zjkQtQhdONAI'), loom:LM('03f2b491f10b42f1901007de18acd714'), name:'LXP Bill updation SOP (bill payment part)', task:'Bill Updation & Bill Payment', freq:'On client intimation', portal:'QuickBooks'},
+  'review open a/p & vendor balances':{task:'A/P review', extra:'No SOP in the task list yet'},
+  'post cogs & inventory adjustment je':{sop:G('1tn2sLIfbcMlGGiBDhODBYAE4xNSjQNeQE9IfdPI-aQU'), name:'Sales tax & TaxCloud reconciliation (covers the COGS JE)', task:'Reconciliation of sales tax data with WooCommerce and TaxCloud – 2 JE (state-wise transfer and COGS)', freq:'Monthly'},
+  'bank feed categorisation in quickbooks':{sop:G('1dmL8_j0A9nCu6-eNhqqGNp55xDT7qz_C_LAq_MxRbnc'), loom:LM('0606240a8bd14e74b357928172231453'), name:'Bank transaction categorisation through Bank Feed', task:'Bank transaction categorisation (GW clearing a/c and TaxCloud multi-state JE)', freq:'Daily / Weekly · Friday · 1 hr', portal:'QuickBooks'},
+  'send uncategorised list to client (weekly status)':{sop:G('1D-1gV-iBjREa48k7Lt7xsv6t-iGWIciMYN0H08K0ngA'), loom:LM('15cd369c67e2490786dbbbc49e61347f'), name:'Weekly work status with uncategorised expense', task:'Weekly work status with uncategorized expense', freq:'Weekly · Friday · 0.5 hr', portal:'Accounting ID'},
+  'month end close':{task:'Month end close', extra:'Also: Updation of intercompany van lease / rent entry and RSC rent (no SOP in the task list yet)'},
+  'sales tax – state-wise nexus & filing':{sop:G('1tn2sLIfbcMlGGiBDhODBYAE4xNSjQNeQE9IfdPI-aQU'), name:'Sales tax data reconciliation with WooCommerce & TaxCloud (JE)', task:'Reconciliation of sales tax data with WooCommerce and TaxCloud', freq:'Monthly · 2–3 hr', portal:'TaxCloud & QuickBooks',
+    also:[['Recording: sales tax walkthrough','https://us02web.zoom.us/rec/play/WYCJihO7OqBcYMnZqvYRrwuSDhXgV_rjafvWJS__RVRI6aCUeBEko_pSSgAn0uowCjriH5O4sgK_KayQ.zyFeqwTUxtjNEv8o?autoplay=true&startTime=1777358225000'], ['Recording: TaxCloud and books','https://zoom.us/rec/play/a-K1wUasalywypsLFDXdcdaf2jAyWJFxBUwmT1PraNdyuv2l9_-27joWWk9AwyMbIBaeQ87eY6V8Cu8v.KD6laTgpUSTYlNL3?autoplay=true&startTime=1777442285000']]},
+  'reconciliation of all above workstreams':{sop:G('18c5ee5GIM23F1XZ9_BigIny2HQ4CLqKUukj1lwAHkco'), loom:LM('87278f335010499fba0a7e37003be983'), name:'Undeposited account reconciliation', task:'Undeposited account reconciliation + Bank and credit card reconciliation', freq:'Monthly · 15th of following month', portal:'QuickBooks & WooCommerce',
+    extra:'Bank & credit card reconciliation (incl. Greenlight reserve account): monthly, 15th of following month – no SOP link in the task list yet',
+    also:[['Documentation / folder arrangement', G('1tssclQ4hIkbAlrJWjwqUFlnTanHpHfgSozLH-yxkJGc')]]},
+  'financials (channel-wise & product-wise)':{sop:'https://docs.google.com/document/d/17vjh5iNFn6xOLp_X-3j0L-_QQuXPXnzu/edit', name:'Review books and Prepare Financials (close books through Keeper)', task:'Review books and Prepare Financials', freq:'Monthly · 15th of following month · 1.5 hr', portal:'Keeper'}
+};
+SOP_LINKS.realestate = {
+  'collect bills from email / ap invoice tool':{name:LOOM, task:'Bills updation if received on mail', freq:'Daily · 0:30 hr'},
+  'check for duplicate invoices':{name:LOOM, task:'Checking of duplicate invoice updation', freq:'Weekly (Wednesday) · 0:30 hr'},
+  'update banks & credit cards in books':{name:LOOM, task:'Updation of Banks and prepare matching sheets', freq:'2:00 hr bank updation'},
+  'prepare bank matching sheet (macro)':{name:LOOM, task:'Updation of Banks and prepare matching sheets', freq:'Weekly · 3:30 hr matching', extra:'Automation: Macro file for bank matching (checking built in: to be confirmed)'},
+  'check propertyware deposits':{task:'Propertyware deposit checking', extra:'No SOP in the task list yet'},
+  'process ap payments per property':{name:SOPDOC, task:'AP Payment and update status cashed or not for previous payments', freq:'Daily · 1:30 hr'},
+  'update cashed / not cashed status':{name:SOPDOC, task:'AP Payment and update status cashed or not for previous payments', freq:'Weekly · 0:30 hr (pending payment sheet)'},
+  'update payroll in books':{name:LOOM, task:'Payroll updation', freq:'Bi-weekly · 3:00 hr'},
+  'record intercompany transfers':{name:SOPDOC, task:'Intercompany Transfers', freq:'Bi-weekly · 1:30 hr'},
+  'reconciliation of all above workstreams':{name:LOOM + ' (Bank Reconciliation)', task:'Bank Reconciliation', freq:'Monthly · 2:00 hr',
+    extra:'Month end close also covers: Monthly recurring entries (Loom, 2:30 hr), Month end task (2:00 hr), 2403 related issue check & resolve, posting journal entries as per email'},
+  'financials (p&l review & dashboard report)':{name:LOOM + ' (PL Review and Dashboard Report)', task:'PL Review and Dashboard Report', freq:'Monthly · 2:00 hr',
+    extra:'Also: Budget Review (Loom, 2:00 hr monthly). Need to start: Budget updation in books, Matching budgeted vs actuals'}
+};
+const sopKey = t => String(t||'').replace(/^\s*\d+[a-z]?\.\s*/i,'').replace(/\s+/g,' ').trim().toLowerCase();
+function sopInfo(text){
+  const m = SOP_LINKS[seg] && SOP_LINKS[seg][sopKey(text)]; if(!m) return null;
+  const n = m.name ? ['SOP: ' + m.name] : [];
+  if(m.task) n.push('Task list: ' + m.task);
+  if(m.freq) n.push('Frequency: ' + m.freq);
+  if(m.owner) n.push('Responsible: ' + m.owner);
+  if(m.karbon) n.push('Karbon: ' + m.karbon);
+  if(m.extra) n.push(m.extra);
+  (m.also||[]).forEach(([t,u]) => n.push('Also: ' + t + ' – ' + u));
+  const info = {notes:n.join('\n')}; if(m.sop) info.sop = m.sop; if(m.loom) info.loom = m.loom; if(m.portal) info.portal = m.portal;
+  return info;
+}
+
+/* ================= process-flow templates (GATP standard format) =================
+   place: 'row0' top row, 'below' under another node, 'row1' second row, 'tables' bottom.
+   Card text: first line is the bold title; lines starting with "• " are bullets. */
+const FLOWS = {
+  ecommerce:{
+    title:'E-commerce bookkeeping flow (QBO)', subtitle:'Book every payout gross, not net, then clear to zero.',
+    fs:14, rx:10, minH:250,
+    nodes:[
+      {id:'s1', place:'row0', x:0, w:300, color:'gray', text:'1. Collect reports/Download\nDownload for the month:\n• Shopify / Amazon / Stripe / PayPal payout reports\n• Bank & credit card statements'},
+      {id:'s2', place:'row0', x:370, w:300, color:'yellow', text:'2. Book each payout gross\nNever post the net deposit as sales. Split it into:\n• Sales & shipping income\n• Discounts & refunds\n• Sales tax collected\n• Platform fees\nPost to the Clearing account (example below)'},
+      {id:'s3', place:'row0', x:740, w:300, color:'gray', text:'3. Match the deposit\nWhen the net payout lands in the bank, match it in Bank Feeds as a transfer Clearing → Bank.\nNot as new income, or sales get counted twice.'},
+      {id:'d1', place:'row0', kind:'diamond', x:1110, w:260, h:250, color:'gray', text:'Clearing account balance = 0?'},
+      {id:'s4', place:'row0', x:1440, w:300, color:'gray', text:'4. Record costs\nBill Payment and Expenses\n• Inventory purchases, freight & duties\n• Ads (Meta, Google), apps\n• Pay bills; match card & bank lines'},
+      {id:'x1', place:'below', under:'d1', w:320, color:'pink', minH:170, text:'Investigate — usual reasons:\n• Payout held in reserve\n• Chargeback or dispute\n• Payout split across days\n• Missing payout report'},
+      {id:'s5', place:'row1', x:0, w:370, color:'gray', text:'5. Sales tax check\n• Amazon, Etsy, eBay collect & pay the tax themselves → no liability for you\n• Own website (Shopify) → book to Sales tax payable and file in each state where you have nexus'},
+      {id:'s6', place:'row1', x:440, w:370, color:'gray', text:'6. Inventory & COGS\n• Get month-end stock count or platform inventory report\n• COGS = Opening stock + Purchases − Closing stock\n• Post the adjusting entry'},
+      {id:'s7', place:'row1', x:880, w:370, color:'gray', text:'7. Month-end close\n• Reconcile bank, cards, Clearing & loans\n• Book accruals & prepaids\n• Review gross margin vs last month'},
+      {id:'s8', place:'row1', x:1320, w:370, color:'gray', text:'8. Report to client\n• P&L and Balance Sheet\n• Sales by channel (Shopify vs Amazon)\n• List of open questions'},
+      {id:'t1', place:'tables', kind:'table', x:0, w:780, label:'Worked example: one Shopify payout', colW:[.32,.17,.38,.13], hl:7, rows:[
+        ['Line on payout report','Amount','QBO account','Dr / Cr'],
+        ['Gross sales','1,200.00','Sales – Shopify','Cr'],
+        ['Shipping charged','50.00','Shipping income','Cr'],
+        ['Discounts','(30.00)','Discounts (contra-sales)','Dr'],
+        ['Refunds','(100.00)','Refunds (contra-sales)','Dr'],
+        ['Sales tax collected','72.00','Sales tax payable','Cr'],
+        ['Shopify fees','(192.00)','Merchant fees','Dr'],
+        ['Net payout','1,000.00','Shopify Clearing → Bank','Dr']]},
+      {id:'t2', place:'tables', kind:'table', x:850, w:890, label:'Accounts to set up in QBO', colW:[.31,.28,.41], rows:[
+        ['Account','Type','What it’s for'],
+        ['Shopify / Amazon Clearing','Bank','Holds payout until it hits the bank'],
+        ['Sales – by channel','Income','Sales per platform'],
+        ['Shipping income','Income','Shipping charged to customers'],
+        ['Refunds & discounts','Income (contra)','Keeps gross sales visible'],
+        ['Sales tax payable','Other current liability','Only tax you must file yourself'],
+        ['Merchant / platform fees','Expense','Shopify, Amazon, Stripe fees'],
+        ['Inventory asset','Other current asset','Stock on hand'],
+        ['Cost of goods sold','Cost of goods sold','Cost of what was sold']]}
+    ],
+    edges:[
+      ['s1','right','s2','left'], ['s2','right','s3','left'], ['s3','right','d1','left'],
+      ['d1','right','s4','left',{label:'Yes'}], ['d1','bottom','x1','top',{label:'No'}],
+      ['x1','left','s2','bottom',{label:'fix & rebook', dashed:true}],
+      ['s4','bottom','s5','top',{snake:true}], ['s5','right','s6','left'], ['s6','right','s7','left'], ['s7','right','s8','left']
+    ]
+  },
+  realestate:{
+    title:'Real estate bookkeeping flow (all clients)', subtitle:'Approve every invoice, reconcile every account, never let a property bank balance go negative.',
+    fs:13, rx:28, minH:300,
+    nodes:[
+      {id:'s1', place:'row0', x:0, w:320, color:'light', text:'1. Daily: invoices and mail\n• Log in to the AP invoice tool (e.g., Avid)\n• Review and approve invoices for all properties\n• Clear the approver’s queue\n• Batch transfer from the AP invoice tool to the property accounting system (e.g., Resman)\n• Sync to the property accounting system (accounting software, e.g., QBO, for the management company) and fix invoice details\n• Check the management company mailbox, AP mail and messaging apps'},
+      {id:'s2', place:'row0', x:390, w:300, color:'paleyellow', text:'2. Check bank balances\n• Log in to all bank accounts every day\n• No account may be negative\n• Update the AP sheet and running balance sheet'},
+      {id:'d1', place:'row0', kind:'diamond', x:760, w:300, h:210, color:'sky', text:'Any bank balance negative?'},
+      {id:'s3', place:'row0', x:1130, w:360, color:'light', text:'3. Bills and payments\n• Pull bills from email\n• Review and approve per property\n• Create bills in the property accounting system and invoices in the management company books for bill back\n• Transfer the amount from the property to the management company; then pay from the management company\n• Pay requests only when they come from the client or property manager; otherwise ask for a statement\n• Match to the books, get approval, send mail, update the running balance sheet\n• Check the expense card platform (e.g., Ramp): pending uploads, card not blocked, limit under 70%'},
+      {id:'x1', place:'below', under:'d1', w:340, color:'rose', minH:200, text:'Fix the negative balance\n• Find the reason first\n• Never transfer property to property\n• Move money in via the central/holding bank account, then to the needed bank\n• The receiving bank must have an open invoice in the management company books\n• Close an invoice against the transfer (the management company never takes loans)\n• The property accounting system and accounting software must show the same open bill and invoice amount'},
+      {id:'s4', place:'row1', x:0, w:350, color:'light', text:'4. Weekly\n• Match merchant deposits in the Resman Merchant Portal\n• Update bank accounts and credit cards in Resman and QBO\n• Follow up on invoices pending in managers’ queue in Avid\n• Clear stuck items in Avid Capture\n• GATP bill-back: build the sheet, update invoices and bills\n• Weekly call with Shanti, Kate and Veronica'},
+      {id:'s5', place:'row1', x:410, w:350, color:'light', text:'5. Bi-weekly\n• Payroll: confirm hours approved in the payroll system (e.g., ADP) (email client before the cutoff if not), download reports, prepare working payroll\n• Check each property has funds (tell the accounting lead if not)\n• Transfer operating account to payroll account and match the total\n• A/P run: AP sheet Part A open invoices by vendor from the property accounting system and AP invoice tool\n• Part B utility sheet (split house meter and vacant), bank and mortgage balances, deposit reports from the property accounting system'},
+      {id:'s6', place:'row1', x:820, w:350, color:'light', text:'6. Month-end close\n• Reconcile all bank accounts and all credit cards in the accounting software and property accounting system\n• Mortgage statements entered in the property accounting system by the due date\n• Management fees and bad debt JE per property\n• Upload expense card statements by the due date or the card is blocked\n• Utility billing sheets for balance tracking\n• Utility billing sheet: charge back all properties, get approver and client approval, import in the property accounting system dated the first of next month, email the client'},
+      {id:'s7', place:'row1', x:1230, w:350, color:'light', text:'7. Review and report\n• Review the T12 for each property for unbooked expenses and extra or short payments\n• Check high bad debt and ask the property manager to fix\n• Expense card analysis sheet showing high-expense months\n• Send reports to the accounting lead and client\n• List open questions'}
+    ],
+    edges:[
+      ['s1','right','s2','left'], ['s2','right','d1','left'],
+      ['d1','right','s3','left',{label:'No'}], ['d1','bottom','x1','top',{label:'Yes'}],
+      ['x1','left','s2','bottom',{label:'fix and recheck', dashed:true}],
+      ['s3','bottom','s4','top',{snake:true}], ['s4','right','s5','left'], ['s5','right','s6','left'], ['s6','right','s7','left']
+    ]
+  }
+};
+const flowSteps = k => FLOWS[k] ? FLOWS[k].nodes.filter(n => (!n.kind || n.kind==='card') && /^\d+\./.test(n.text)).map(n => n.text.split('\n')[0].replace(/^\d+\.\s*/,'')) : [];
+const defaultLayout = k => (SEGMENTS[k] && SEGMENTS[k].layout && FLOWS[k]) ? SEGMENTS[k].layout : (FLOWS[k] ? 'flow' : 'columns');
+const ico = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const SEG_ICONS = {
+  healthcare: ico('<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 8v8M8 12h8"/>'),
+  ecommerce: ico('<circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M2 3h3l2.6 12.2h11.6L21 7H6"/>'),
+  realestate: ico('<path d="M3 11l9-7 9 7"/><path d="M5 9.5V20h14V9.5"/><path d="M10 20v-6h4v6"/>'),
+  cleanup: ico('<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/>')
+};
+const DEFAULT_CFG = {
+  hub:'Bookkeeping',
+  setup:'Reset Chart of Accounts through Claude [C]\nIdentify duplicate GLs & update correct ones [C]',
+  stage1:'Stage 1: Communication & fetching docs [B]\nCheck available documents for <years> [C]\nSend mail requesting missing docs [B]\nMatch opening & closing balances [B]',
+  closing:'Send mail for pending transactions, then update books [C]\nReconciliation [C]\nReview through AI & Financials [C]',
+  assets:'Maintenance of Assets & Inventory [B]',
+  title:'<client> – <segment> Bookkeeping Workflow',
+  subtitle:'<count> workstreams flow into reconciliation, then reviewed financials',
+  key:'Name of project\nBasic info of project\nBasic tasks\nCritical tasks (via automation)',
+  accountsLabel:'Accounts'
+};
+const CFG_FIELDS = [
+  ['hub','Hub box (blue)',1],['setup','Setup row, left of hub (2 steps)',3],['stage1','Stage 1 row, above hub',5],
+  ['closing','Closing row: send mail, reconciliation, review (3 lines; numbers added automatically)',4],
+  ['assets','Assets & Inventory box',1],['title','Board title (use <client> and <segment>)',1],['subtitle','Subtitle (use <count> for the number of workstreams)',2],
+  ['key','Key labels: purple, blue, yellow, green (4 lines)',5],['accountsLabel','Label on account groups',1]
+];
+
+/* ================= storage helpers ================= */
+let seg = null; // current segment key; every saved item is kept per segment
+const raw = {
+  get(k,d){ try{ const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; }catch(e){ return d; } },
+  set(k,v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
+};
+const store = {
+  get(k,d){ return raw.get('bbb.'+seg+'.'+k, d); },
+  set(k,v){ raw.set('bbb.'+seg+'.'+k, v); }
+};
+// one-time move of a board saved by the older single-segment version into Clean-up (the general segment)
+(function migrate(){
+  try{
+    if(localStorage.getItem('bbb.migrated2')) return;
+    ['lib','cfg','inputs','doc'].forEach(k => { const v = localStorage.getItem('bbb.'+k); if(v && !localStorage.getItem('bbb.cleanup.'+k)) localStorage.setItem('bbb.cleanup.'+k, v); });
+    localStorage.setItem('bbb.migrated2', '1');
+  }catch(e){}
+})();
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+const uid = (() => { let n = Date.now() % 100000; return p => (p||'n') + (n++).toString(36); })();
+function toast(m){ const t = $('#toast'); t.textContent = m; t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(()=>t.classList.remove('show'), 2600); }
+
+/* ================= inputs state ================= */
+const yr = new Date().getFullYear();
+let lib = [], cfg = Object.assign({}, DEFAULT_CFG), inputs = null;
+const segDefaultLib = k => clone(SEGMENTS[k].lib);
+const segCfg = k => Object.assign({}, DEFAULT_CFG, (SEGMENTS[k] && SEGMENTS[k].cfg) || {});
+const defaultInputs = () => { const d = (SEGMENTS[seg] && SEGMENTS[seg].defaults) || {}; return {client:d.client||'', years:(yr-1)+' & '+yr, assets:false, layout:defaultLayout(seg), order:lib.map(l => l.key), on:{}, accts:clone(d.accts||{})}; };
+function syncOrder(){
+  if(!Array.isArray(inputs.order)) inputs.order = [];
+  if(!inputs.on || typeof inputs.on!=='object') inputs.on = {};
+  if(!inputs.accts || typeof inputs.accts!=='object') inputs.accts = {};
+  lib.forEach(l => { if(!inputs.order.includes(l.key)) inputs.order.push(l.key); if(inputs.on[l.key]===undefined) inputs.on[l.key] = !l.optional && !l.custom ? true : false; });
+  inputs.order = inputs.order.filter(k => lib.some(l => l.key===k));
+}
+function fillInputFields(){ $('#client').value = inputs.client||''; $('#years').value = inputs.years||''; $('#assets').checked = !!inputs.assets; applyLayoutUI(); }
+const isFlow = () => !!(inputs && inputs.layout==='flow' && FLOWS[seg]);
+function applyLayoutUI(){
+  if(!inputs) return;
+  if(!FLOWS[seg]) inputs.layout = 'columns'; else if(inputs.layout!=='flow' && inputs.layout!=='columns') inputs.layout = 'flow';
+  const flow = isFlow();
+  $('#layoutBox').classList.toggle('hide', !FLOWS[seg]);
+  document.querySelectorAll('input[name=lay]').forEach(r => r.checked = r.value===inputs.layout);
+  $('#wsSec').classList.toggle('hide', flow); $('#sopSec').classList.toggle('hide', flow); $('#assetsRow').classList.toggle('hide', flow || !!(SEGMENTS[seg] && SEGMENTS[seg].noAssetsBox));
+  $('#flowNote').classList.toggle('hide', !flow);
+  if(flow) $('#flowNote').innerHTML = '<b>' + esc(FLOWS[seg].title) + '</b><br>' + esc(FLOWS[seg].subtitle) +
+    '<ul><li>Steps: ' + flowSteps(seg).map(esc).join(' → ') + '</li><li>Press <b>Generate board</b>, then double-click any box, arrow label or table to edit it (Shift+Enter for a new line).</li><li>Lines starting with “• ” become bullets; the first line of a box is its bold title.</li></ul>';
+}
+document.querySelectorAll('input[name=lay]').forEach(r => r.addEventListener('change', () => {
+  if(!r.checked) return; inputs.layout = r.value; saveInputs(); applyLayoutUI();
+  if(doc && doc.nodes.length) snapshot();
+  doc = generate(); sel.clear(); commit(); fit();
+  toast((r.value==='flow' ? 'Process flow' : 'Workstream columns') + ' board generated — Undo brings back the previous one');
+}));
+
+/* ready-made workstreams that can be added to any segment */
+const WS_CATALOG = (() => {
+  const all = [WS_INTERCO, WS_RELATED, ...HC_LIB, ...RE_LIB, ...EC_LIB, WS_PLATFORM, WS_AR_HC, ...DEFAULT_LIB];
+  const seen = new Set(), out = [];
+  all.forEach(w => { const id = w.key==='ic' ? 'interco' : w.key; const nm = w.name.toLowerCase(); if(seen.has(id) || seen.has('n:'+nm)) return; seen.add(id); seen.add('n:'+nm); out.push(Object.assign(clone(w), {key:id})); });
+  return out.sort((a,b) => a.name.localeCompare(b.name));
+})();
+const sameWs = (l, c) => l.key===c.key || (c.key==='interco' && l.key==='ic') || l.name.toLowerCase()===c.name.toLowerCase();
+function renderAddWs(){
+  const opts = WS_CATALOG.filter(c => !lib.some(l => sameWs(l, c)));
+  $('#addWsSel').innerHTML = '<option value="">Choose…</option>' + opts.map(c => `<option value="${esc(c.key)}">${esc(c.name)}</option>`).join('') + '<option value="__custom">Custom (blank workstream)</option>';
+}
+function addWorkstream(ck){
+  let w;
+  if(ck==='__custom') w = {key:'c' + Date.now().toString(36), name:'New workstream', mode:'prepend', steps:'First step [B]\nSecond step [C]'};
+  else { const c = WS_CATALOG.find(x => x.key===ck); if(!c) return; w = clone(c); delete w.optional; }
+  if(lib.some(l => l.key===w.key)) w.key = w.key + '_' + Date.now().toString(36);
+  w.custom = true; lib.push(w);
+  syncOrder(); inputs.on[w.key] = true; store.set('lib',lib); saveInputs(); renderLib(); renderWsList();
+  toast(w.name + ' added — press Generate board to draw it');
+  return w;
+}
+$('#bAddWs2').onclick = () => { const v = $('#addWsSel').value; if(!v) return toast('Choose a workstream to add'); addWorkstream(v); };
+function renderWsList(){
+  let n = 0;
+  $('#wsList').innerHTML = inputs.order.map((k,i) => {
+    const l = lib.find(x => x.key===k); const on = !!inputs.on[k]; if(on) n++;
+    return `<div class="ws" data-k="${k}">
+      <div class="ws-h"><input type="checkbox" ${on?'checked':''} data-act="on" aria-label="Include ${esc(l.name)}">
+        <span class="num">${on? n+'.' : ''}</span><span class="nm">${esc(l.name)}</span>
+        <button class="ic" data-act="up" title="Move up" ${i===0?'disabled':''}>▲</button>
+        <button class="ic" data-act="down" title="Move down" ${i===inputs.order.length-1?'disabled':''}>▼</button>${l.custom ? '<button class="ic" data-act="del" title="Remove this workstream">✕</button>' : ''}</div>
+      ${on ? `<div class="ws-b"><textarea data-act="acct" rows="2" placeholder="${esc('e.g. '+(l.acctHint||'one per line'))}" aria-label="${esc(l.name)} accounts">${esc(inputs.accts[k]||'')}</textarea></div>` : ''}
+    </div>`;
+  }).join('') + `<p class="hint">The closing row (${esc(lines(cfg.closing).slice(1).map((t,i)=>(n+1+i)+'. '+t.replace(/\s*\[(B|C)\]\s*$/i,'')).join(', '))}) is always added.</p>`;
+  renderAddWs();
+}
+$('#wsList').addEventListener('click', e => {
+  const b = e.target.closest('[data-act]'); if(!b) return; const k = b.closest('.ws').dataset.k; const i = inputs.order.indexOf(k);
+  if(b.dataset.act==='up' && i>0){ inputs.order.splice(i,1); inputs.order.splice(i-1,0,k); }
+  else if(b.dataset.act==='down' && i<inputs.order.length-1){ inputs.order.splice(i,1); inputs.order.splice(i+1,0,k); }
+  else if(b.dataset.act==='on'){ inputs.on[k] = b.checked; }
+  else if(b.dataset.act==='del'){ const l = lib.find(x => x.key===k); lib = lib.filter(x => x.key!==k); delete inputs.on[k]; delete inputs.accts[k]; syncOrder(); store.set('lib',lib); saveInputs(); renderLib(); renderWsList(); toast((l ? l.name : 'Workstream') + ' removed — press Generate board to update'); return; }
+  else return;
+  saveInputs(); renderWsList();
+});
+$('#wsList').addEventListener('input', e => { if(e.target.dataset.act==='acct'){ inputs.accts[e.target.closest('.ws').dataset.k] = e.target.value; saveInputs(); } });
+['client','years'].forEach(id => $('#'+id).addEventListener('input', e => { inputs[id] = e.target.value; saveInputs(); }));
+$('#assets').addEventListener('change', e => { inputs.assets = e.target.checked; saveInputs(); });
+function saveInputs(){ store.set('inputs', inputs); }
+
+function renderCfg(){
+  $('#cfgList').innerHTML = CFG_FIELDS.map(([k,label,rows]) => `<label class="f" for="cfg_${k}">${esc(label)}</label>` +
+    (rows===1 ? `<input type="text" id="cfg_${k}" data-cfg="${k}" value="${esc(cfg[k])}">` : `<textarea id="cfg_${k}" data-cfg="${k}" rows="${rows}">${esc(cfg[k])}</textarea>`)).join('');
+}
+function renderLib(){
+  renderCfg();
+  $('#libList').innerHTML = lib.map(l => `<div class="ws" data-k="${l.key}"><div class="ws-h">
+      <input type="text" data-act="name" value="${esc(l.name)}" aria-label="Workstream name" style="font-weight:600;padding:5px 8px">
+      ${l.custom?'<button class="ic" data-act="del" title="Remove">✕</button>':''}</div>
+      <div class="ws-b"><textarea data-act="steps" rows="${l.steps.split('\n').length+1}" aria-label="${esc(l.name)} steps">${esc(l.steps)}</textarea></div></div>`).join('');
+}
+$('#libList').addEventListener('input', e => {
+  const k = e.target.closest('.ws').dataset.k, l = lib.find(x=>x.key===k);
+  if(e.target.dataset.act==='steps') l.steps = e.target.value;
+  if(e.target.dataset.act==='name'){ l.name = e.target.value; renderWsList(); }
+  store.set('lib', lib);
+});
+$('#libList').addEventListener('click', e => {
+  if(e.target.dataset.act!=='del') return; const k = e.target.closest('.ws').dataset.k;
+  lib = lib.filter(x => x.key!==k); syncOrder(); store.set('lib',lib); saveInputs(); renderLib(); renderWsList();
+});
+$('#bAddWs').onclick = () => addWorkstream('__custom');
+$('#bResetLib').onclick = () => { lib = segDefaultLib(seg); cfg = segCfg(seg); syncOrder(); store.set('lib',lib); store.set('cfg',cfg); saveInputs(); renderLib(); renderWsList(); toast(SEGMENTS[seg].name + ' settings reset to the original SOP'); };
+$('#cfgList').addEventListener('input', e => { const k = e.target.dataset.cfg; if(!k) return; cfg[k] = e.target.value; store.set('cfg', cfg); if(k==='closing') renderWsList(); });
+$('#bExpCfg').onclick = () => saveFile('bookkeeping-sop-settings.json', JSON.stringify({app:'bookkeeping-board-builder', kind:'sop-settings', version:2, segment:seg, cfg, lib}, null, 1));
+$('#bImpCfg').onclick = () => $('#fCfg').click();
+$('#fCfg').onchange = async ev => {
+  const f = ev.target.files[0]; if(!f) return;
+  try{ const j = JSON.parse(await f.text()); if(j.kind!=='sop-settings' || !Array.isArray(j.lib)) throw new Error('not an SOP settings file');
+    lib = j.lib; cfg = Object.assign(segCfg(seg), j.cfg||{}); syncOrder(); store.set('lib',lib); store.set('cfg',cfg); saveInputs(); renderLib(); renderWsList();
+    const from = j.segment && SEGMENTS[j.segment] && j.segment!==seg ? ' (from ' + SEGMENTS[j.segment].name + ')' : '';
+    toast('SOP settings loaded into ' + SEGMENTS[seg].name + from); }
+  catch(e){ toast('Could not load: ' + e.message); }
+  ev.target.value = '';
+};
+
+const lines = t => String(t||'').split('\n').map(x => x.trim()).filter(Boolean);
+const fill = (t, o) => String(t||'').replace(/<client>/gi, o.client||'').replace(/<years>/gi, o.years||'').replace(/<count>/gi, o.count||'').replace(/<segment>/gi, seg && SEGMENTS[seg] ? SEGMENTS[seg].name : '').replace(/ {2,}/g,' ').trim();
+function parseSteps(txt, years){
+  return txt.split('\n').map(s => s.trim()).filter(Boolean).map(s => {
+    const m = s.match(/\[(B|C)\]\s*$/i); const tag = m ? m[1].toUpperCase() : 'B';
+    return [s.replace(/\[(B|C)\]\s*$/i,'').trim().replace(/<years>/gi, years), tag];
+  });
+}
+const tagColor = t => t==='C' ? 'green' : 'yellow';
+
+/* ================= board document ================= */
+let doc = store.get('doc', null);
+let hist = [], fut = [];
+function snapshot(){ hist.push(JSON.stringify(doc)); if(hist.length>200) hist.shift(); fut = []; }
+function commit(){ store.set('doc', doc); render(); }
+function syncLayout(){ if(doc && doc.layout && inputs && FLOWS[seg] && doc.layout!==inputs.layout){ inputs.layout = doc.layout; saveInputs(); applyLayoutUI(); } }
+function undo(){ if(!hist.length) return; fut.push(JSON.stringify(doc)); doc = JSON.parse(hist.pop()); sel.clear(); syncLayout(); commit(); }
+function redo(){ if(!fut.length) return; hist.push(JSON.stringify(doc)); doc = JSON.parse(fut.pop()); sel.clear(); syncLayout(); commit(); }
+const nodeById = id => doc.nodes.find(n => n.id===id);
+
+/* ================= generator: SOP Steps 3–6 ================= */
+function generate(){
+  if(isFlow()) return generateFlow();
+  const years = (inputs.years||'').trim() || ((yr-1)+' & '+yr);
+  const client = (inputs.client||'').trim() || 'Client';
+  const active = inputs.order.filter(k => inputs.on[k]);
+  const numOf = {}; active.forEach((k,i) => numOf[k] = i+1);
+  // columns follow the numbered order; AR stays last because it flows straight into Reconciliation
+  const bar = !!SEGMENTS[seg].closingBar;
+  const cols = bar ? active.slice() : [...active.filter(k => k!=='ar'), ...(active.includes('ar')?['ar']:[])];
+  const n = cols.length;
+  const nodes = [], edges = [], notes = [];
+  const box = (o) => { const nd = Object.assign({id:uid('n'), kind:'box', w:W, h:H, fs:13, bold:false, color:'yellow'}, o); nodes.push(nd); return nd; };
+  const edge = (from, fs, to, ts, extra) => edges.push(Object.assign({id:uid('e'), from:from.id, fs, to:to.id, ts}, extra||{}));
+
+  const mid = Math.max(0, Math.floor((n-1)/2));
+  const hx = mid*P;
+  const setup = parseSteps(cfg.setup, years), stage1 = parseSteps(cfg.stage1, years), closing = parseSteps(cfg.closing, years);
+  while(closing.length < 3) closing.push(['', 'C']);
+  const hub = box({x:hx, y:0, h:90, text:fill(cfg.hub,{client,years}) || 'Bookkeeping', color:'blue', bold:true, fs:20});
+  const cl = box({x:hx+P, y:0, h:90, text:client, color:'purple', bold:true, fs:20});
+  edge(hub,'right',cl,'left');
+  let leftPrev = hub;
+  setup.forEach(([t,tag],i) => { const b = box({x:hx-(i+1)*P, y:0, h:90, text:t, color:tagColor(tag), bold:i===0}); edge(leftPrev,'left',b,'right'); leftPrev = b; });
+
+  // Stage 1 row
+  let prev = null;
+  stage1.forEach(([t,tag],i) => {
+    const b = box({x:hx+i*P, y:-170, h:100, text:t, color:tagColor(tag)});
+    if(i===0) edge(hub,'top',b,'bottom'); else edge(prev,'right',b,'left');
+    prev = b;
+  });
+  const stageRight = hx + Math.max(0, stage1.length-1)*P + W;
+
+  // Columns
+  let lowest = HDR_Y + H;
+  const lastOf = {};
+  cols.forEach((k,i) => {
+    const l = lib.find(x => x.key===k); const x = i*P;
+    const ht = numOf[k]+'. '+l.name; let hfs = 20; while(hfs > 13 && wrap(ht, W-16, hfs, true).length * hfs * 1.25 > H - 8) hfs--;
+    const hdr = box({x, y:HDR_Y, text:ht, color:'yellow', bold:true, fs:hfs});
+    edge(hub,'bottom',hdr,'top',{mid:145});
+    let steps = parseSteps(l.steps, years);
+    const accts = (inputs.accts[k]||'').split('\n').map(s=>s.trim()).filter(Boolean);
+    let y = STEP0, prevN = hdr;
+    if(l.mode==='frame'){
+      const items = l.steps.split('\n').map(s => s.replace(/\s+$/,'')).filter(s => s.trim()).map(s => {
+        const sub = /^\s*[-•]\s+/.test(s), m = s.match(/\[(B|C)\]\s*$/i);
+        return {sub, tag:m ? m[1].toUpperCase() : 'B', t:s.replace(/^\s*[-•]\s+/,'').replace(/\[(B|C)\]\s*$/i,'').trim().replace(/<years>/gi, years)};
+      });
+      const fy = STEP0 - 24; let yy = fy + 24, li = 0; const kids = [];
+      items.forEach(it => {
+        if(it.sub){ kids.push(box({x:x+20, y:yy, w:W-20, h:36, text:it.t, color:tagColor(it.tag), fs:12})); yy += 46; }
+        else { if(li) yy += 18; kids.push(box({x, y:yy, text:numOf[k] + 'abcdefghijklmnopqrstuvwxyz'[li++] + '. ' + it.t, color:tagColor(it.tag)})); yy += H + 34; }
+      });
+      const fr = box({x:x-16, y:fy, w:W+32, h:yy - fy - 10, kind:'frame', text:'', color:'white', fs:12});
+      edge(hdr,'bottom',fr,'top'); prevN = fr; lastOf[k] = fr; lowest = Math.max(lowest, fr.y + fr.h);
+      return;
+    }
+    if(accts.length && l.mode==='left' && i===0){
+      steps = steps.slice(1);
+      accts.forEach((a,j) => {
+        const ab = box({x:-P+24, y:HDR_Y + j*72, w:176, h:56, text:a, color:'yellow', fs:12});
+        edge(hdr,'left',ab,'right',{mid:-32});
+        lowest = Math.max(lowest, ab.y+ab.h);
+      });
+    } else if(accts.length){
+      if(l.mode==='replace' || l.mode==='left') steps = steps.slice(1);
+      const gh = 34 + accts.length*48 + (accts.length-1)*10 + 12;
+      const g = box({x, y, h:gh, kind:'frame', text:cfg.accountsLabel||'', dashed:true, color:'white', fs:12, bold:true});
+      accts.forEach((a,j) => box({x:x+12, y:y+34+j*58, w:W-24, h:48, text:a, color:'yellow', fs:12}));
+      edge(prevN,'bottom',g,'top'); prevN = g; y = y + gh + 64;
+    } else if(l.mode!=='prepend' || k==='ar'){
+      if(k==='bank') notes.push('Add bank names & last 4 digits to replace "List bank accounts".');
+      if(k==='cc') notes.push('Add card names & last 4 digits to replace "List credit cards".');
+      if(k==='ar') notes.push(seg==='healthcare' ? 'Add patient portals / insurance payers for AR if any.' : 'Add sales platforms for AR (e.g. Shopify, FareHarbor) if any.');
+      if(k==='platform') notes.push('Add sales platforms (e.g. eBay, Amazon) to replace "List sales platforms".');
+      if(k==='interco') notes.push('Add intercompany entity names to replace "List intercompany entities".');
+      if(k==='related') notes.push('Add related party names to replace "List related parties".');
+    }
+    steps.forEach(([t,tag]) => {
+      const b = box({x, y, text:t, color:tagColor(tag)});
+      edge(prevN,'bottom',b,'top'); prevN = b; y += PITCH;
+    });
+    lastOf[k] = prevN; lowest = Math.max(lowest, prevN.y + prevN.h);
+  });
+
+  // Closing row
+  if(bar){
+    const cy = lowest + 110, bw = Math.max(400, (n-1)*P + W), chain = closing.slice(1).filter(c => c[0]);
+    const send = box({x:0, y:cy, w:bw, h:60, text:closing[0][0], color:tagColor(closing[0][1]), bold:true, fs:22});
+    cols.forEach((k,i) => edge(lastOf[k],'bottom',send,'top',{tf:(i*P + W/2)/bw}));
+    let prevC = send;
+    chain.forEach(([t,tag],i) => {
+      const last = i===chain.length-1;
+      const c = box({x:hx + i*P, y:cy + 60 + 64, w:last ? 240 : W, text:(active.length+1+i)+'. '+t, color:tagColor(tag), bold:true, fs:i===0 ? 16 : 14});
+      if(i===0) edge(send,'bottom',c,'top',{sf:(hx + W/2)/bw}); else edge(prevC,'right',c,'left');
+      prevC = c;
+    });
+  } else {
+  const cy = lowest + 84;
+  const send = box({x:300, y:cy, w:400, text:closing[0][0], color:tagColor(closing[0][1])});
+  const arX = cols.includes('ar') ? cols.indexOf('ar')*P : (n-1)*P;
+  const rx = Math.max(arX, 300+400+64);
+  const rec = box({x:rx, y:cy-5, h:90, text:(active.length+1)+'. '+closing[1][0], color:tagColor(closing[1][1]), bold:true, fs:20});
+  const rev = box({x:rx+P, y:cy, w:240, text:(active.length+2)+'. '+closing[2][0], color:tagColor(closing[2][1]), bold:true, fs:14});
+  const feeders = cols.filter(k => k!=='ar');
+  const topFeeders = feeders.slice(1);
+  feeders.forEach((k,i) => {
+    if(i===0) edge(lastOf[k],'bottom',send,'left');
+    else { const j = i-1; edge(lastOf[k],'bottom',send,'top',{tf:(j+1)/(topFeeders.length+1), mid:cy-64+j*Math.min(12, 44/Math.max(1,topFeeders.length-1))}); }
+  });
+  if(cols.includes('ar')) edge(lastOf.ar,'bottom',rec,'top');
+  edge(send,'right',rec,'left'); edge(rec,'right',rev,'left');
+  }
+
+  if(inputs.assets){
+    const ax = Math.max(hx+2*P, (n-1)*P + P);
+    const at = parseSteps(cfg.assets, years)[0] || ['Maintenance of Assets & Inventory','B'];
+    const a = box({x:ax, y:0, h:90, text:at[0], color:tagColor(at[1]), bold:true});
+    edge(hub,'bottom',a,'bottom',{mid:145});
+  }
+
+  // Title, subtitle, key
+  const left = Math.min(0, ...nodes.map(nd => nd.x));
+  nodes.push({id:uid('t'), kind:'text', x:left, y:-390, w:900, h:50, text:fill(cfg.title,{client,years}), fs:30, bold:true});
+  const count = bar ? n : n + 2;
+  nodes.push({id:uid('t'), kind:'text', x:left, y:-310, w:900, h:30, text:fill(cfg.subtitle,{client,years,count:NUMW[count]||String(count)}), fs:18, bold:false});
+  const kx = bar ? Math.max(stageRight + 120, (n-1)*P + W - 328) : stageRight + 120, ky = -420;
+  nodes.unshift({id:uid('k'), kind:'frame', x:kx, y:ky, w:328, h:212, text:'', color:'white', fs:12});
+  nodes.push({id:uid('t'), kind:'text', x:kx+16, y:ky+10, w:200, h:34, text:'Key', fs:22, bold:false});
+  const keyT = lines(cfg.key);
+  ['purple','blue','yellow','green'].map((c,i) => [c, keyT[i]||'']).forEach(([c,t],i) =>
+    box({x:kx+16+(i%2)*156, y:ky+54+Math.floor(i/2)*74, w:140, h:58, text:t, color:c, fs:11}));
+
+  // frames go to the back
+  nodes.sort((a,b) => (a.kind==='frame'?0:1) - (b.kind==='frame'?0:1));
+  // SOPs from the task list go into each matching box's Step details (burgundy i badge)
+  let sops = 0, dets = 0;
+  nodes.forEach(nd => { if(nd.kind==='box'){ const inf = sopInfo(nd.text); if(inf){ nd.info = inf; dets++; if(inf.sop) sops++; } } });
+  if(sops) notes.push(`Attached ${sops} SOP link${sops===1?'':'s'} from the task list. Click a box with the burgundy i to open its SOP.`);
+  if(dets > sops) notes.push(`${dets - sops} step${dets-sops===1?' has':'s have'} task-list details (time, Loom / SOP status) but no SOP link yet. Click the burgundy i to see them.`);
+  if(!active.length) notes.push('No workstreams ticked: only the hub, Stage 1 and closing row were drawn.');
+  notes.unshift(`${SEGMENTS[seg].name}: built ${n} workstream column${n===1?'':'s'} plus ${bar ? lines(cfg.closing).slice(1).map(t => t.replace(/\s*\[(B|C)\]\s*$/i,'')).join(', ') : 'Reconciliation and Review'}; documents checked for ${years}.`);
+  $('#notes').innerHTML = '<b>What was built</b><ul>' + notes.map(x => '<li>'+esc(x)+'</li>').join('') + '</ul>';
+  return {nodes, edges, client, layout:'columns', title:fill(cfg.title,{client,years})};
+}
+
+/* ================= generator: GATP process-flow format ================= */
+function generateFlow(){
+  const F = FLOWS[seg], client = (inputs.client||'').trim();
+  const nodes = [], edges = [], map = {};
+  const mk = t => {
+    const kind = t.kind || 'card';
+    const nd = {id:uid('n'), kind, x:t.x||0, y:0, w:t.w, h:t.h||F.minH, text:t.text||'', fs:F.fs, bold:false, color:t.color||'gray'};
+    if(kind==='card') nd.rx = F.rx;
+    if(kind==='diamond') nd.fs = F.fs + 2;
+    if(kind==='table'){ nd.rows = clone(t.rows); nd.colW = t.colW.slice(); nd.label = t.label||''; nd.fs = 14; if(t.hl!=null) nd.hl = t.hl; nd.text = ''; }
+    map[t.id] = nd; nodes.push(nd); return nd;
+  };
+  const tpl = F.nodes.map(t => [t, mk(t)]);
+  const cardH = (t, nd) => Math.max(t.minH || F.minH, Math.ceil(cardLayout(nd).need/8)*8);
+  const rowH = place => Math.max(0, ...tpl.filter(([t]) => t.place===place).map(([t,nd]) => nd.kind==='card' ? cardH(t,nd) : nd.h));
+  // row 0
+  const h0 = rowH('row0');
+  tpl.filter(([t]) => t.place==='row0').forEach(([t,nd]) => { if(nd.kind==='card') nd.h = h0; nd.y = Math.round((h0 - nd.h)/2); });
+  // exception box under the decision
+  let belowBottom = h0;
+  tpl.filter(([t]) => t.place==='below').forEach(([t,nd]) => {
+    const u = map[t.under]; nd.h = cardH(t,nd); nd.x = Math.round(u.x + u.w/2 - nd.w/2); nd.y = h0 + 120; belowBottom = Math.max(belowBottom, nd.y + nd.h);
+  });
+  // row 1
+  const y1 = belowBottom + 110, h1 = rowH('row1');
+  tpl.filter(([t]) => t.place==='row1').forEach(([t,nd]) => { nd.h = h1; nd.y = y1; });
+  // tables
+  const yT = y1 + h1 + 90;
+  tpl.filter(([t]) => t.place==='tables').forEach(([t,nd]) => { nd.y = yT; tableLayout(nd); });
+  // arrows
+  F.edges.forEach(([a, fs, b, ts, o]) => {
+    o = o || {}; const e = {id:uid('e'), from:map[a].id, fs, to:map[b].id, ts};
+    if(o.label) e.label = o.label; if(o.dashed) e.dashed = true; if(o.snake) e.mid = y1 - 50;
+    edges.push(e);
+  });
+  // title + subtitle
+  const title = (client ? client + ' – ' : '') + F.title;
+  nodes.push({id:uid('t'), kind:'text', x:0, y:-190, w:1700, h:60, text:title, fs:46, bold:true});
+  nodes.push({id:uid('t'), kind:'text', x:0, y:-112, w:1700, h:34, text:F.subtitle, fs:24, bold:false});
+  const steps = flowSteps(seg).length, tables = tpl.filter(([t]) => t.place==='tables').length;
+  $('#notes').innerHTML = '<b>What was built</b><ul>' + [
+    `${SEGMENTS[seg].name}: GATP process flow with ${steps} steps, the decision check and the exception loop${tables ? `, plus ${tables} reference table${tables>1?'s':''}` : ''}.`,
+    'Everything on the board stays editable: double-click to change text, drag to move, use the toolbar to recolour or add boxes.'
+  ].map(x => '<li>'+esc(x)+'</li>').join('') + '</ul>';
+  return {nodes, edges, client, layout:'flow', title};
+}
+
+/* ================= geometry & routing ================= */
+function anchor(nd, side, f){
+  f = (f==null) ? .5 : f;
+  if(side==='top') return {x:nd.x + nd.w*f, y:nd.y};
+  if(side==='bottom') return {x:nd.x + nd.w*f, y:nd.y + nd.h};
+  if(side==='left') return {x:nd.x, y:nd.y + nd.h*f};
+  return {x:nd.x + nd.w, y:nd.y + nd.h*f};
+}
+const isV = s => s==='top' || s==='bottom';
+function route(e){
+  const a = nodeById(e.from), b = nodeById(e.to); if(!a || !b) return null;
+  const s = anchor(a, e.fs, e.sf), t = anchor(b, e.ts, e.tf);
+  const pts = [s];
+  const between = (m, p, q) => m!=null && m > Math.min(p,q)+6 && m < Math.max(p,q)-6;
+  if(isV(e.fs) && isV(e.ts)){
+    if(e.fs===e.ts){ const m = (e.mid!=null && (e.fs==='bottom' ? e.mid>Math.max(s.y,t.y)+6 : e.mid<Math.min(s.y,t.y)-6)) ? e.mid : (e.fs==='bottom' ? Math.max(s.y,t.y)+30 : Math.min(s.y,t.y)-30); pts.push({x:s.x,y:m},{x:t.x,y:m}); }
+    else if(Math.abs(s.x-t.x) > .5){ const m = between(e.mid, s.y, t.y) ? e.mid : (s.y+t.y)/2; pts.push({x:s.x,y:m},{x:t.x,y:m}); }
+  } else if(!isV(e.fs) && !isV(e.ts)){
+    if(e.fs===e.ts){ const m = e.fs==='right' ? Math.max(s.x,t.x)+30 : Math.min(s.x,t.x)-30; pts.push({x:m,y:s.y},{x:m,y:t.y}); }
+    else if(Math.abs(s.y-t.y) > .5){ const m = between(e.mid, s.x, t.x) ? e.mid : (s.x+t.x)/2; pts.push({x:m,y:s.y},{x:m,y:t.y}); }
+  } else if(isV(e.fs)){ pts.push({x:s.x, y:t.y}); }
+  else { pts.push({x:t.x, y:s.y}); }
+  pts.push(t);
+  return pts.filter((p,i) => i===0 || Math.abs(p.x-pts[i-1].x)>.1 || Math.abs(p.y-pts[i-1].y)>.1);
+}
+function autoSides(a, b){
+  const dx = (b.x+b.w/2) - (a.x+a.w/2), dy = (b.y+b.h/2) - (a.y+a.h/2);
+  if(Math.abs(dy) > Math.abs(dx)) return dy>0 ? ['bottom','top'] : ['top','bottom'];
+  return dx>0 ? ['right','left'] : ['left','right'];
+}
+
+/* ================= text layout ================= */
+const mctx = document.createElement('canvas').getContext('2d');
+function wrap(text, maxW, fs, bold){
+  mctx.font = `${bold?700:400} ${fs}px ${FONT}`;
+  const out = [];
+  String(text||'').split('\n').forEach(par => {
+    const words = par.split(/\s+/).filter(Boolean); if(!words.length){ out.push(''); return; }
+    let line = words[0];
+    for(let i=1;i<words.length;i++){ const t = line+' '+words[i]; if(mctx.measureText(t).width <= maxW) line = t; else { out.push(line); line = words[i]; } }
+    out.push(line);
+  });
+  return out;
+}
+
+/* ================= flow shapes: cards, diamonds, tables ================= */
+const CARD_PAD = 16;
+const BULLET = /^\s*[•\-\*]\s+(.*)$/;
+function cardLayout(nd){
+  const fs = nd.fs, lh = Math.round(fs*1.42*10)/10, maxW = nd.w - CARD_PAD*2, ind = Math.round(fs*1.15);
+  const out = [];
+  String(nd.text||'').split('\n').forEach((raw, i) => {
+    const m = raw.match(BULLET), title = i===0;
+    if(m) wrap(m[1], maxW - ind, fs, !!nd.bold).forEach((t, j) => out.push({t, x:ind, bullet:j===0, b:!!nd.bold}));
+    else if(!raw.trim()) out.push({t:'', x:0, b:false});
+    else wrap(raw, maxW, fs, title || !!nd.bold).forEach(t => out.push({t, x:0, b:title || !!nd.bold}));
+  });
+  return {lines:out, lh, need:out.length*lh + CARD_PAD*2};
+}
+const tableText = nd => (nd.rows||[]).map(r => r.join(' | ')).join('\n');
+const parseTable = t => String(t||'').split('\n').filter(l => l.trim()).map(l => l.split('|').map(c => c.trim()));
+function tableLayout(nd){
+  const fs = nd.fs || 14, lh = Math.round(fs*1.35*10)/10, pad = 14, labelH = nd.label ? 30 : 0, cellP = 10;
+  const rows = nd.rows && nd.rows.length ? nd.rows : [['']];
+  const nc = Math.max(1, ...rows.map(r => r.length));
+  let cw = Array.isArray(nd.colW) && nd.colW.length===nc ? nd.colW.slice() : Array(nc).fill(1/nc);
+  const sum = cw.reduce((a,b) => a+b, 0) || 1; cw = cw.map(v => v/sum);
+  const tw = nd.w - pad*2, cols = cw.map(f => f*tw), xs = cols.reduce((a,w,i) => (a.push(i ? a[i-1] + cols[i-1] : 0), a), []);
+  const rh = rows.map((r, ri) => Math.max(1, ...cols.map((w, ci) => wrap(r[ci]||'', w - cellP*2, fs, ri===0).length)) * lh + cellP*1.7);
+  const th = rh.reduce((a,b) => a+b, 0);
+  nd.h = Math.ceil(labelH + pad + th + pad);
+  return {fs, lh, pad, labelH, cellP, rows, nc, cols, xs, rh, th};
+}
+function cardSVG(nd, c){
+  const L = cardLayout(nd), total = L.lines.length*L.lh;
+  const top = (total + CARD_PAD*2 <= nd.h) ? nd.y + nd.h/2 - total/2 : nd.y + CARD_PAD;
+  const tx = nd.x + CARD_PAD;
+  let t = '';
+  L.lines.forEach((l, i) => {
+    const y = top + i*L.lh + nd.fs*.95;
+    if(l.bullet) t += `<text x="${tx + 2}" y="${y}" font-family='${FONT}' font-size="${nd.fs}" fill="#121416">•</text>`;
+    if(l.t) t += `<text x="${tx + l.x}" y="${y}" font-family='${FONT}' font-size="${nd.fs}" font-weight="${l.b?700:400}" fill="#121416">${esc(l.t)}</text>`;
+  });
+  return `<rect x="${nd.x}" y="${nd.y}" width="${nd.w}" height="${nd.h}" rx="${nd.rx||10}" fill="${c.fill}" stroke="${c.stroke}" stroke-width="1.3"/>` + t;
+}
+function diamondSVG(nd, c){
+  const cx = nd.x + nd.w/2, cy = nd.y + nd.h/2;
+  const lines = wrap(nd.text, nd.w*.58, nd.fs, true), lh = nd.fs*1.3;
+  const top = cy - (lines.length*lh)/2 + nd.fs*.85;
+  return `<polygon points="${cx},${nd.y} ${nd.x+nd.w},${cy} ${cx},${nd.y+nd.h} ${nd.x},${cy}" fill="${c.fill}" stroke="${c.stroke}" stroke-width="1.3" stroke-linejoin="round"/>` +
+    `<text text-anchor="middle" font-family='${FONT}' font-size="${nd.fs}" font-weight="700" fill="#121416">` +
+    lines.map((l,i) => `<tspan x="${cx}" y="${top + i*lh}">${esc(l)}</tspan>`).join('') + `</text>`;
+}
+function tableSVG(nd){
+  const T = tableLayout(nd), x0 = nd.x + T.pad, y0 = nd.y + T.labelH + T.pad, tw = nd.w - T.pad*2;
+  let o = '';
+  if(nd.label) o += `<text x="${nd.x + 6}" y="${nd.y + 18}" font-family='${FONT}' font-size="13" fill="#5b646c">${esc(nd.label)}</text>`;
+  o += `<rect x="${nd.x}" y="${nd.y + T.labelH}" width="${nd.w}" height="${nd.h - T.labelH}" rx="12" fill="#fafafa" stroke="#e3e5e8" stroke-width="1.3"/>`;
+  o += `<rect x="${x0}" y="${y0}" width="${tw}" height="${T.th}" rx="8" fill="#ffffff" stroke="#e6e8eb"/>`;
+  let y = y0;
+  T.rows.forEach((r, ri) => {
+    const h = T.rh[ri];
+    if(ri===0) o += `<path d="M${x0},${y+h} V${y+8} Q${x0},${y} ${x0+8},${y} H${x0+tw-8} Q${x0+tw},${y} ${x0+tw},${y+8} V${y+h} Z" fill="#f4f5f6"/>`;
+    else if(ri===nd.hl) o += `<rect x="${x0+1}" y="${y}" width="${tw-2}" height="${h - (ri===T.rows.length-1 ? 1 : 0)}" fill="#fcf3c2"/>`;
+    if(ri>0) o += `<line x1="${x0}" y1="${y}" x2="${x0+tw}" y2="${y}" stroke="#eceef0"/>`;
+    T.cols.forEach((w, ci) => {
+      const ls = wrap(r[ci]||'', w - T.cellP*2, T.fs, ri===0);
+      ls.forEach((l, li) => { o += `<text x="${x0 + T.xs[ci] + T.cellP}" y="${y + T.cellP*.85 + T.fs*.95 + li*T.lh}" font-family='${FONT}' font-size="${T.fs}" font-weight="${ri===0?600:400}" fill="#121416">${esc(l)}</text>`; });
+    });
+    y += h;
+  });
+  return o;
+}
+function labelPos(pts){
+  let best = 0, bi = 1;
+  for(let i=1;i<pts.length;i++){ const L = Math.hypot(pts[i].x-pts[i-1].x, pts[i].y-pts[i-1].y); if(L > best){ best = L; bi = i; } }
+  return {x:(pts[bi].x + pts[bi-1].x)/2, y:(pts[bi].y + pts[bi-1].y)/2};
+}
+
+/* ================= step details (Loom, portal, SOP, notes) ================= */
+const DK = ['loom','portal','sop','notes'];
+const hasInfo = nd => !!(nd.info && DK.some(k => String(nd.info[k]||'').trim()));
+const isUrl = v => /^https?:\/\/\S+$/i.test(String(v||'').trim());
+let detailId = null, detailPend = null, detailReady = false, detailTimer = null;
+function updLinks(){ ['loom','sop'].forEach(k => { const v = $('#d_'+k).value.trim(), a = $('#go_'+k); a.classList.toggle('hide', !isUrl(v)); if(isUrl(v)) a.href = v; else a.removeAttribute('href'); }); }
+function updateDetail(){
+  const ns = doc ? [...sel].map(nodeById).filter(Boolean) : [];
+  const nd = ns.length===1 && ['box','card','diamond'].includes(ns[0].kind) ? ns[0] : null;
+  const shown = !$('#detail').classList.contains('hide');
+  if(!nd) clearTimeout(detailTimer);
+  // open the details column a moment after the click, so a double-click (to edit text) is not disturbed by the board narrowing
+  if(nd && !shown && (!detailReady || editing)){
+    if(!editing){ clearTimeout(detailTimer); detailTimer = setTimeout(() => { detailReady = true; try{ updateDetail(); } finally { detailReady = false; } }, 330); }
+    return;
+  }
+  const typing = $('#detail').contains(document.activeElement);
+  if(typing && (!nd || nd.id!==detailId)){ document.activeElement.blur(); detailPend = null; }
+  $('#detail').classList.toggle('hide', !nd); document.querySelector('.main').classList.toggle('has-detail', !!nd);
+  if(!nd){ detailId = null; return; }
+  $('#dStep').textContent = nd.text || 'Untitled step';
+  if(detailId===nd.id && $('#detail').contains(document.activeElement)) return; // don't overwrite while typing
+  if(detailId!==nd.id) requestAnimationFrame(() => keepVisible(nd));
+  detailId = nd.id; const info = nd.info || {};
+  DK.forEach(k => $('#d_'+k).value = info[k] || ''); updLinks();
+}
+$('#detail').addEventListener('focusin', e => { if(e.target.dataset.k) detailPend = JSON.stringify(doc); });
+$('#detail').addEventListener('input', e => {
+  const k = e.target.dataset.k, nd = detailId && nodeById(detailId); if(!k || !nd) return;
+  if(detailPend){ hist.push(detailPend); if(hist.length>200) hist.shift(); fut = []; detailPend = null; }
+  const info = Object.assign({}, nd.info, {[k]: e.target.value});
+  DK.forEach(x => { if(!String(info[x]||'').trim()) delete info[x]; });
+  if(Object.keys(info).length) nd.info = info; else delete nd.info;
+  store.set('doc', doc); render(); updLinks();
+});
+// when the details column opens it narrows the board, so slide the board if the chosen box is now hidden
+function keepVisible(nd){
+  if(!nd || !doc.nodes.includes(nd)) return;
+  const cw = cv.clientWidth, ch = cv.clientHeight, m = 24;
+  const l = view.x + nd.x*view.k, r = view.x + (nd.x+nd.w)*view.k, t = view.y + nd.y*view.k, btm = view.y + (nd.y+nd.h)*view.k;
+  let dx = 0, dy = 0;
+  if(r > cw - m) dx = (cw - m) - r; if(l + dx < m) dx = m - l;
+  if(btm > ch - m) dy = (ch - m) - btm; if(t + dy < m) dy = m - t;
+  if(dx || dy){ view.x += dx; view.y += dy; applyView(); render(); }
+}
+$('#dClose').onclick = () => { sel.clear(); render(); };
+
+/* ================= SVG rendering ================= */
+function nodeSVG(nd){
+  const lh = nd.fs*1.25;
+  if(nd.kind==='text'){
+    const lines = wrap(nd.text, nd.w, nd.fs, nd.bold);
+    return `<g data-id="${nd.id}"><rect x="${nd.x}" y="${nd.y}" width="${nd.w}" height="${nd.h}" fill="transparent"/>` +
+      `<text x="${nd.x}" y="${nd.y}" font-family='${FONT}' font-size="${nd.fs}" font-weight="${nd.bold?700:400}" fill="#121416">` +
+      lines.map((l,i) => `<tspan x="${nd.x}" dy="${i===0? nd.fs : lh}">${esc(l)}</tspan>`).join('') + `</text></g>`;
+  }
+  if(nd.kind==='frame'){
+    const lab = nd.text ? `<text x="${nd.x+12}" y="${nd.y+22}" font-family='${FONT}' font-size="${nd.fs}" font-weight="${nd.bold?700:400}" fill="#5b646c">${esc(nd.text)}</text>` : '';
+    return `<g data-id="${nd.id}"><rect x="${nd.x}" y="${nd.y}" width="${nd.w}" height="${nd.h}" rx="12" fill="#f7f8f9" stroke="#d5dbe0" stroke-width="1.5" ${nd.dashed?'stroke-dasharray="6 5"':''}/>${lab}</g>`;
+  }
+  if(nd.kind==='table') return `<g data-id="${nd.id}">${tableSVG(nd)}</g>`;
+  const c = COLORS[nd.color] || COLORS.yellow;
+  const badge = hasInfo(nd) ? `<circle cx="${nd.x+nd.w-10}" cy="${nd.y+10}" r="7" fill="#800020"/><text x="${nd.x+nd.w-10}" y="${nd.y+13.5}" text-anchor="middle" font-family='${FONT}' font-size="10" font-weight="700" fill="#fff">i</text>` : '';
+  if(nd.kind==='card') return `<g data-id="${nd.id}">${cardSVG(nd, c)}${badge}</g>`;
+  if(nd.kind==='diamond') return `<g data-id="${nd.id}">${diamondSVG(nd, c)}${badge.replace(/cx="[^"]+"/, `cx="${nd.x+nd.w/2+22}"`).replace(/ x="[^"]+" y=/, ` x="${nd.x+nd.w/2+22}" y=`)}</g>`;
+  const lines = wrap(nd.text, nd.w-16, nd.fs, nd.bold);
+  const top = nd.y + nd.h/2 - (lines.length*lh)/2 + nd.fs*.82;
+  return `<g data-id="${nd.id}"><rect x="${nd.x}" y="${nd.y}" width="${nd.w}" height="${nd.h}" rx="10" fill="${c.fill}" stroke="${c.stroke}" stroke-width="1.2"/>` +
+    `<text text-anchor="middle" font-family='${FONT}' font-size="${nd.fs}" font-weight="${nd.bold?700:400}" fill="#121416">` +
+    lines.map((l,i) => `<tspan x="${nd.x+nd.w/2}" y="${top + i*lh}">${esc(l)}</tspan>`).join('') + `</text>${badge}</g>`;
+}
+const pathD = pts => 'M' + pts.map(p => `${+p.x.toFixed(1)},${+p.y.toFixed(1)}`).join(' L');
+function edgeSVG(e, selected, live){
+  const pts = route(e); if(!pts) return '';
+  const d = pathD(pts);
+  let vis = `<path d="${d}" fill="none" stroke="${selected?'#800020':'#2b2f33'}" stroke-width="${selected?2.2:1.5}"${e.dashed?' stroke-dasharray="7 6"':''} marker-end="url(#${selected?'arwSel':'arw'})"/>`;
+  if(e.label){
+    const q = labelPos(pts); mctx.font = `400 14px ${FONT}`; const tw = mctx.measureText(e.label).width + 14;
+    vis += `<rect x="${q.x - tw/2}" y="${q.y - 11}" width="${tw}" height="22" fill="#ffffff"/><text x="${q.x}" y="${q.y + 5}" text-anchor="middle" font-family='${FONT}' font-size="14" fill="${selected?'#800020':'#2b2f33'}">${esc(e.label)}</text>`;
+  }
+  return live ? `<g data-eid="${e.id}">${vis}<path d="${d}" fill="none" stroke="transparent" stroke-width="12" style="cursor:pointer"/></g>` : vis;
+}
+function contentSVG(live){
+  const frames = doc.nodes.filter(n => n.kind==='frame'), rest = doc.nodes.filter(n => n.kind!=='frame');
+  return frames.map(nodeSVG).join('') + doc.edges.map(e => edgeSVG(e, live && sel.has(e.id), live)).join('') + rest.map(nodeSVG).join('');
+}
+
+/* ================= view / interaction ================= */
+const cv = $('#cv'), vp = $('#vp'), stage = $('#stage');
+let view = {x:40, y:40, k:.6};
+let mode = 'select';
+const sel = new Set();
+let tmp = '';
+function applyView(){ vp.setAttribute('transform', `translate(${view.x},${view.y}) scale(${view.k})`); $('#bgr').setAttribute('transform', `translate(${view.x},${view.y}) scale(${view.k})`); $('#zLbl').textContent = Math.round(view.k*100)+'%'; }
+function render(){
+  if(!doc) return;
+  let ov = '';
+  doc.nodes.forEach(nd => { if(sel.has(nd.id)) ov += `<rect x="${nd.x-4}" y="${nd.y-4}" width="${nd.w+8}" height="${nd.h+8}" rx="12" fill="none" stroke="#800020" stroke-width="${2/view.k}" pointer-events="none"/>`; });
+  const one = [...sel].map(nodeById).filter(Boolean);
+  if(one.length===1){ const nd = one[0]; const s = 12/view.k; ov += `<rect data-handle="${nd.id}" x="${nd.x+nd.w-s/2+4}" y="${nd.y+nd.h-s/2+4}" width="${s}" height="${s}" fill="#fff" stroke="#800020" stroke-width="${2/view.k}" style="cursor:nwse-resize"/>`; }
+  vp.innerHTML = contentSVG(true) + ov + tmp;
+  updateDetail();
+}
+const toBoard = ev => { const r = cv.getBoundingClientRect(); return {x:(ev.clientX - r.left - view.x)/view.k, y:(ev.clientY - r.top - view.y)/view.k}; };
+const snap = v => Math.round(v/8)*8;
+function setMode(m){ mode = m; document.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode===m)); cv.classList.toggle('connect', m==='connect'); cv.classList.toggle('add', m==='add'||m==='text'); }
+document.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => setMode(b.dataset.mode));
+
+let drag = null, lastDown = null;
+cv.addEventListener('pointerdown', ev => {
+  if(!doc) return;
+  if(ev.button!==0 && ev.pointerType==='mouse') return;
+  commitEdit(); ev.preventDefault();
+  const p = toBoard(ev);
+  const hd = ev.target.closest('[data-handle]'), g = ev.target.closest('[data-id]'), eg = ev.target.closest('[data-eid]');
+  const now = Date.now(), key = g ? g.dataset.id : (eg ? 'e' : '_bg');
+  const dbl = lastDown && now - lastDown.t < 400 && lastDown.k === key && Math.hypot(ev.clientX-lastDown.x, ev.clientY-lastDown.y) < 6;
+  lastDown = dbl ? null : {t:now, k:key, x:ev.clientX, y:ev.clientY};
+  if(dbl && mode==='select' && !hd){ onDouble(g, p, eg); return; }
+  cv.setPointerCapture(ev.pointerId);
+  if(hd){ const nd = nodeById(hd.dataset.handle); snapshot(); drag = {type:'resize', nd, w0:nd.w, h0:nd.h, p0:p}; return; }
+  if(mode==='add' || mode==='text'){
+    snapshot();
+    const nd = mode==='text' ? {id:uid('t'), kind:'text', x:snap(p.x), y:snap(p.y), w:300, h:34, text:'Text', fs:20, bold:false}
+                             : {id:uid('n'), kind:'box', x:snap(p.x-W/2), y:snap(p.y-H/2), w:W, h:H, text:'New step', fs:13, bold:false, color:'yellow'};
+    doc.nodes.push(nd); sel.clear(); sel.add(nd.id); setMode('select'); commit(); startEdit(nd); return;
+  }
+  if(mode==='connect' && g){ const nd = nodeById(g.dataset.id); if(nd.kind!=='text'){ drag = {type:'connect', from:nd}; return; } }
+  if(g){
+    const id = g.dataset.id;
+    if(ev.shiftKey){ sel.has(id) ? sel.delete(id) : sel.add(id); }
+    else if(!sel.has(id)){ sel.clear(); sel.add(id); }
+    const nd = nodeById(id);
+    // dragging a frame also carries the boxes inside it
+    const ids = new Set([...sel].filter(nodeById));
+    [...ids].forEach(fid => { const f = nodeById(fid); if(f.kind==='frame') doc.nodes.forEach(o => { if(o!==f && o.x>=f.x && o.y>=f.y && o.x+o.w<=f.x+f.w && o.y+o.h<=f.y+f.h) ids.add(o.id); }); });
+    drag = {type:'move', p0:p, starts:[...ids].map(i => { const o = nodeById(i); return {o, x:o.x, y:o.y}; }), moved:false, nd};
+    render(); return;
+  }
+  if(eg){ const id = eg.dataset.eid; if(!ev.shiftKey) sel.clear(); sel.add(id); render(); return; }
+  if(ev.shiftKey){ drag = {type:'marquee', p0:p}; return; }
+  sel.clear(); render();
+  drag = {type:'pan', sx:ev.clientX, sy:ev.clientY, vx:view.x, vy:view.y}; cv.classList.add('panning');
+});
+cv.addEventListener('pointermove', ev => {
+  if(!drag) return; const p = toBoard(ev);
+  if(drag.type==='pan'){ view.x = drag.vx + ev.clientX - drag.sx; view.y = drag.vy + ev.clientY - drag.sy; applyView(); return; }
+  if(drag.type==='move'){
+    const dx = p.x - drag.p0.x, dy = p.y - drag.p0.y;
+    if(!drag.moved && Math.hypot(dx,dy)*view.k < 3) return;
+    if(!drag.moved){ snapshot(); drag.moved = true; }
+    drag.starts.forEach(s => { s.o.x = snap(s.x+dx); s.o.y = snap(s.y+dy); }); render(); return;
+  }
+  if(drag.type==='resize'){ drag.nd.w = Math.max(40, snap(drag.w0 + p.x - drag.p0.x)); drag.nd.h = Math.max(24, snap(drag.h0 + p.y - drag.p0.y)); render(); return; }
+  if(drag.type==='connect'){ const a = drag.from; tmp = `<path d="M${a.x+a.w/2},${a.y+a.h/2} L${p.x},${p.y}" stroke="#800020" stroke-width="${2/view.k}" stroke-dasharray="6 4" fill="none" marker-end="url(#arwSel)" pointer-events="none"/>`; render(); return; }
+  if(drag.type==='marquee'){ const x = Math.min(p.x,drag.p0.x), y = Math.min(p.y,drag.p0.y); drag.r = {x, y, w:Math.abs(p.x-drag.p0.x), h:Math.abs(p.y-drag.p0.y)}; tmp = `<rect x="${x}" y="${y}" width="${drag.r.w}" height="${drag.r.h}" fill="rgba(128,0,32,.07)" stroke="#800020" stroke-width="${1/view.k}" pointer-events="none"/>`; render(); }
+});
+cv.addEventListener('pointerup', ev => {
+  if(!drag) return; const d = drag; drag = null; cv.classList.remove('panning');
+  if(d.type==='move' && d.moved) commit();
+  if(d.type==='resize') commit();
+  if(d.type==='connect'){
+    tmp = ''; const el = document.elementFromPoint(ev.clientX, ev.clientY); const g = el && el.closest && el.closest('[data-id]');
+    const b = g && nodeById(g.dataset.id);
+    if(b && b!==d.from && b.kind!=='text'){ snapshot(); const [fs, ts] = autoSides(d.from, b); doc.edges.push({id:uid('e'), from:d.from.id, fs, to:b.id, ts}); commit(); }
+    else render();
+  }
+  if(d.type==='marquee'){ tmp = ''; if(d.r) doc.nodes.forEach(nd => { if(nd.x>=d.r.x && nd.y>=d.r.y && nd.x+nd.w<=d.r.x+d.r.w && nd.y+nd.h<=d.r.y+d.r.h) sel.add(nd.id); }); render(); }
+});
+function onDouble(g, p, eg){
+  drag = null; cv.classList.remove('panning');
+  if(g){ const nd = nodeById(g.dataset.id); if(nd){ sel.clear(); sel.add(nd.id); render(); startEdit(nd); } return; }
+  if(eg){ const e = doc.edges.find(x => x.id===eg.dataset.eid); if(e){ sel.clear(); sel.add(e.id); render(); startEditEdge(e); } return; }
+  snapshot();
+  const nd = {id:uid('n'), kind:'box', x:snap(p.x-W/2), y:snap(p.y-H/2), w:W, h:H, text:'New step', fs:13, bold:false, color:'yellow'};
+  doc.nodes.push(nd); sel.clear(); sel.add(nd.id); commit(); startEdit(nd);
+}
+cv.addEventListener('wheel', ev => {
+  ev.preventDefault();
+  const r = cv.getBoundingClientRect(), mx = ev.clientX - r.left, my = ev.clientY - r.top;
+  const f = Math.exp(-ev.deltaY * (ev.ctrlKey ? .01 : .0015));
+  zoomAt(mx, my, view.k * f);
+}, {passive:false});
+function zoomAt(mx, my, k){ k = Math.min(3, Math.max(.1, k)); view.x = mx - (mx - view.x) * k / view.k; view.y = my - (my - view.y) * k / view.k; view.k = k; applyView(); render(); }
+$('#zIn').onclick = () => zoomAt(cv.clientWidth/2, cv.clientHeight/2, view.k*1.2);
+$('#zOut').onclick = () => zoomAt(cv.clientWidth/2, cv.clientHeight/2, view.k/1.2);
+$('#zFit').onclick = fit;
+function bounds(){
+  const xs = [], ys = [];
+  doc.nodes.forEach(n => { xs.push(n.x, n.x+n.w); ys.push(n.y, n.y+n.h); });
+  doc.edges.forEach(e => (route(e)||[]).forEach(p => { xs.push(p.x); ys.push(p.y); }));
+  if(!xs.length) return {x:0,y:0,w:800,h:600};
+  const x = Math.min(...xs), y = Math.min(...ys); return {x, y, w:Math.max(...xs)-x, h:Math.max(...ys)-y};
+}
+function fit(){
+  if(!doc) return;
+  const b = bounds(), cw = cv.clientWidth || 800, ch = cv.clientHeight || 600, top = 64, bot = 64;
+  const k = Math.min((cw-48)/b.w, (ch-top-bot)/b.h, 1.4);
+  view.k = Math.max(.1, k); view.x = (cw - b.w*view.k)/2 - b.x*view.k; view.y = top + (ch - top - bot - b.h*view.k)/2 - b.y*view.k; applyView(); render();
+}
+
+/* ---- inline text editing ---- */
+const ed = $('#editor'); let editing = null;
+function startEdit(nd){
+  if(!nd) return; editing = nd;
+  const k = view.k, left = ['text','card','table'].includes(nd.kind);
+  Object.assign(ed.style, {display:'block', left:(view.x + nd.x*k)+'px', top:(view.y + nd.y*k)+'px', width:Math.max(nd.kind==='table'?320:80, nd.w*k)+'px', height:Math.max(nd.kind==='table'?160:30, nd.h*k)+'px',
+    fontSize:Math.max(12, nd.fs*k)+'px', fontWeight:nd.bold?700:400, textAlign:left?'left':'center', padding:nd.kind==='card'||nd.kind==='table' ? '10px' : '4px'});
+  ed.value = nd.kind==='table' ? tableText(nd) : nd.text;
+  ed.title = nd.kind==='table' ? 'One row per line; separate cells with |' : (nd.kind==='card' ? 'First line is the title. Start a line with "• " for a bullet. Shift+Enter for a new line.' : '');
+  ed.focus(); ed.select(); setTimeout(() => { if(document.activeElement !== ed && editing === nd){ ed.focus(); ed.select(); } }, 0);
+}
+function startEditEdge(e){
+  const pts = route(e); if(!pts) return; const q = labelPos(pts), k = view.k;
+  editing = {edgeRef:e};
+  Object.assign(ed.style, {display:'block', left:(view.x + q.x*k - 90)+'px', top:(view.y + q.y*k - 18)+'px', width:'180px', height:'36px', fontSize:'14px', fontWeight:400, textAlign:'center', padding:'4px'});
+  ed.title = 'Arrow label (leave empty for none)'; ed.value = e.label || ''; ed.focus(); ed.select();
+}
+function commitEdit(){
+  if(!editing) return; const t = editing; editing = null; ed.style.display = 'none'; ed.blur();
+  if(t.edgeRef){ const e = t.edgeRef, v = ed.value.trim(); if(v !== (e.label||'') && doc.edges.includes(e)){ snapshot(); if(v) e.label = v; else delete e.label; commit(); } return; }
+  const nd = t;
+  if(nd.kind==='table'){ if(ed.value !== tableText(nd)){ snapshot(); nd.rows = parseTable(ed.value); if(!nd.rows.length) nd.rows = [['']]; if(nd.hl!=null && nd.hl >= nd.rows.length) delete nd.hl; if(nd.colW && nd.colW.length !== Math.max(...nd.rows.map(r => r.length))) delete nd.colW; commit(); } return; }
+  if(ed.value !== nd.text){ snapshot(); nd.text = ed.value; commit(); }
+}
+ed.addEventListener('keydown', ev => {
+  if(ev.key==='Enter' && !ev.shiftKey){ ev.preventDefault(); commitEdit(); }
+  if(ev.key==='Escape'){ editing = null; ed.style.display = 'none'; ed.blur(); }
+  ev.stopPropagation();
+});
+ed.addEventListener('blur', commitEdit);
+
+/* ---- toolbar actions ---- */
+const selNodes = () => [...sel].map(nodeById).filter(Boolean);
+const selEdges = () => doc.edges.filter(e => sel.has(e.id));
+document.querySelectorAll('[data-color]').forEach(s => s.onclick = () => { const ns = selNodes().filter(n => ['box','card','diamond'].includes(n.kind)); if(!ns.length) return toast('Select a box first'); snapshot(); ns.forEach(n => n.color = s.dataset.color); commit(); });
+$('#tBold').onclick = () => { const ns = selNodes(); if(!ns.length) return; snapshot(); const v = !ns[0].bold; ns.forEach(n => n.bold = v); commit(); };
+$('#tBigger').onclick = () => { const ns = selNodes(); if(!ns.length) return; snapshot(); ns.forEach(n => n.fs = Math.min(72, n.fs+1)); commit(); };
+$('#tSmaller').onclick = () => { const ns = selNodes(); if(!ns.length) return; snapshot(); ns.forEach(n => n.fs = Math.max(8, n.fs-1)); commit(); };
+$('#tRoute').onclick = () => {
+  let es = selEdges(); const ids = new Set(selNodes().map(n => n.id));
+  if(!es.length) es = doc.edges.filter(e => ids.has(e.from) || ids.has(e.to));
+  if(!es.length) return toast('Select arrows or boxes first');
+  snapshot(); es.forEach(e => { const [fs, ts] = autoSides(nodeById(e.from), nodeById(e.to)); Object.assign(e, {fs, ts}); delete e.mid; delete e.sf; delete e.tf; }); commit();
+};
+function del(){
+  if(!sel.size) return; snapshot();
+  const ids = new Set(sel);
+  doc.nodes = doc.nodes.filter(n => !ids.has(n.id));
+  doc.edges = doc.edges.filter(e => !ids.has(e.id) && !ids.has(e.from) && !ids.has(e.to));
+  sel.clear(); commit();
+}
+$('#tDel').onclick = del; $('#tUndo').onclick = undo; $('#tRedo').onclick = redo;
+let clip = null;
+function copySel(){ const ns = selNodes(); if(!ns.length) return; const ids = new Set(ns.map(n => n.id)); clip = {nodes:JSON.parse(JSON.stringify(ns)), edges:JSON.parse(JSON.stringify(doc.edges.filter(e => ids.has(e.from) && ids.has(e.to))))}; }
+function paste(){
+  if(!clip) return; snapshot(); const map = {}; sel.clear();
+  clip.nodes.forEach(n => { const c = Object.assign({}, n, {id:uid('n'), x:n.x+32, y:n.y+32}); map[n.id] = c.id; doc.nodes.push(c); sel.add(c.id); });
+  clip.edges.forEach(e => doc.edges.push(Object.assign({}, e, {id:uid('e'), from:map[e.from], to:map[e.to]})));
+  clip = {nodes:clip.nodes.map(n => Object.assign({}, n, {x:n.x+32, y:n.y+32})), edges:clip.edges};
+  commit();
+}
+document.addEventListener('keydown', ev => {
+  if(segOpen()){ if(ev.key==='Escape') closeSegPicker(); return; }
+  if(!doc) return;
+  const t = ev.target; if(t.matches && t.matches('textarea,select,input:not([type=checkbox]):not([type=radio])')) return;
+  const mod = ev.ctrlKey || ev.metaKey;
+  if(mod && ev.key.toLowerCase()==='z'){ ev.preventDefault(); ev.shiftKey ? redo() : undo(); return; }
+  if(mod && ev.key.toLowerCase()==='y'){ ev.preventDefault(); redo(); return; }
+  if(mod && ev.key.toLowerCase()==='c'){ copySel(); return; }
+  if(mod && ev.key.toLowerCase()==='v'){ ev.preventDefault(); paste(); return; }
+  if(mod && ev.key.toLowerCase()==='d'){ ev.preventDefault(); copySel(); paste(); return; }
+  if(mod && ev.key.toLowerCase()==='a'){ ev.preventDefault(); doc.nodes.forEach(n => sel.add(n.id)); render(); return; }
+  if(ev.key==='Delete' || ev.key==='Backspace'){ ev.preventDefault(); del(); return; }
+  if(ev.key==='Escape'){ sel.clear(); setMode('select'); render(); return; }
+  if(ev.key==='Enter' && sel.size===1){ const n = selNodes()[0]; if(n){ ev.preventDefault(); startEdit(n); } return; }
+  const arrows = {ArrowLeft:[-1,0], ArrowRight:[1,0], ArrowUp:[0,-1], ArrowDown:[0,1]};
+  if(arrows[ev.key] && sel.size){ ev.preventDefault(); const s = ev.shiftKey ? 32 : 8; snapshot(); selNodes().forEach(n => { n.x += arrows[ev.key][0]*s; n.y += arrows[ev.key][1]*s; }); commit(); return; }
+  const k = ev.key.toLowerCase();
+  if(!mod){ if(k==='v') setMode('select'); if(k==='b') setMode('add'); if(k==='t') setMode('text'); if(k==='c') setMode('connect'); }
+});
+
+/* ================= exports ================= */
+function slug(){ return (doc.title || ((doc.client || 'client') + ' bookkeeping workflow')).replace(/[^\w]+/g,'-').replace(/^-|-$/g,'').toLowerCase(); }
+function exportSVG(withDrawio){
+  const b = bounds(), pad = 40;
+  const content = withDrawio ? ` content="${esc(drawioXML())}"` : '';
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${Math.ceil(b.w+pad*2)}" height="${Math.ceil(b.h+pad*2)}" viewBox="${b.x-pad} ${b.y-pad} ${b.w+pad*2} ${b.h+pad*2}"${content}>` +
+    `<defs><marker id="arw" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2b2f33"/></marker></defs>` +
+    `<rect x="${b.x-pad}" y="${b.y-pad}" width="${b.w+pad*2}" height="${b.h+pad*2}" fill="#ffffff"/>` + contentSVG(false) + `</svg>`;
+}
+function drawioXML(){
+  const v = s => esc(esc(String(s)).replace(/\n/g,'<br>'));
+  const side = (s, f) => { f = f==null ? .5 : f; return s==='top' ? [f,0] : s==='bottom' ? [f,1] : s==='left' ? [0,f] : [1,f]; };
+  let cells = '';
+  const ordered = [...doc.nodes.filter(n => n.kind==='frame'), ...doc.nodes.filter(n => n.kind!=='frame')];
+  const fr = ordered.filter(n => n.kind==='frame'), rest = ordered.filter(n => n.kind!=='frame');
+  const nodeCell = n => {
+    let st;
+    if(n.kind==='text') st = `text;html=1;align=left;verticalAlign=top;whiteSpace=wrap;strokeColor=none;fillColor=none;spacing=0;fontSize=${n.fs};fontStyle=${n.bold?1:0};fontColor=#121416;`;
+    else if(n.kind==='frame') st = `rounded=1;arcSize=6;html=1;whiteSpace=wrap;fillColor=#f7f8f9;strokeColor=#d5dbe0;${n.dashed?'dashed=1;':''}align=left;verticalAlign=top;spacingLeft=10;spacingTop=4;fontSize=${n.fs};fontStyle=${n.bold?1:0};fontColor=#5b646c;`;
+    else if(n.kind==='card'){ const c = COLORS[n.color]||COLORS.gray; st = `rounded=1;absoluteArcSize=1;arcSize=${(n.rx||10)*2};whiteSpace=wrap;html=1;fillColor=${c.fill};strokeColor=${c.stroke};fontColor=#121416;fontSize=${n.fs};align=left;verticalAlign=middle;spacingLeft=14;spacingRight=10;`;
+      const html = String(n.text||'').split('\n').map((l,i) => { const m = l.match(BULLET); return m ? '&nbsp;•&nbsp;' + esc(m[1]) : (i===0 ? '<b>' + esc(l) + '</b>' : esc(l)); }).join('<br>');
+      return `<mxCell id="${n.id}" value="${esc(html)}" style="${st}" vertex="1" parent="1"><mxGeometry x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" as="geometry"/></mxCell>`; }
+    else if(n.kind==='diamond'){ const c = COLORS[n.color]||COLORS.gray; st = `rhombus;whiteSpace=wrap;html=1;fillColor=${c.fill};strokeColor=${c.stroke};fontColor=#121416;fontSize=${n.fs};fontStyle=1;`; }
+    else if(n.kind==='table'){ const T = tableLayout(n);
+      const html = (n.label ? `<div style="color:#5b646c;font-size:13px;margin-bottom:8px">${esc(n.label)}</div>` : '') + `<table style="width:100%;border-collapse:collapse;font-size:${T.fs}px;background:#fff">` +
+        T.rows.map((r,ri) => `<tr style="background:${ri===0?'#f4f5f6':(ri===n.hl?'#fcf3c2':'#ffffff')}">` + Array.from({length:T.nc}, (_,ci) => `<td style="padding:7px 10px;border-bottom:1px solid #eceef0;width:${Math.round(T.cols[ci]/(n.w-28)*100)}%;${ri===0?'font-weight:600;':''}">${esc(r[ci]||'')}</td>`).join('') + '</tr>').join('') + '</table>';
+      st = `html=1;whiteSpace=wrap;rounded=1;absoluteArcSize=1;arcSize=24;fillColor=#fafafa;strokeColor=#e3e5e8;align=left;verticalAlign=top;spacing=14;overflow=fill;fontColor=#121416;`;
+      return `<mxCell id="${n.id}" value="${esc(html)}" style="${st}" vertex="1" parent="1"><mxGeometry x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" as="geometry"/></mxCell>`; }
+    else { const c = COLORS[n.color]||COLORS.yellow; st = `rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=${c.fill};strokeColor=${c.stroke};fontColor=#121416;fontSize=${n.fs};fontStyle=${n.bold?1:0};`; }
+    return `<mxCell id="${n.id}" value="${v(n.text)}" style="${st}" vertex="1" parent="1"><mxGeometry x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" as="geometry"/></mxCell>`;
+  };
+  cells += fr.map(nodeCell).join('');
+  doc.edges.forEach(e => {
+    const pts = route(e); if(!pts) return;
+    const [ex, ey] = side(e.fs, e.sf), [nx, ny] = side(e.ts, e.tf);
+    const inner = pts.slice(1, -1).map(p => `<mxPoint x="${+p.x.toFixed(1)}" y="${+p.y.toFixed(1)}"/>`).join('');
+    cells += `<mxCell id="${e.id}" value="${e.label ? v(e.label) : ''}" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;html=1;endArrow=block;endFill=1;strokeColor=#2b2f33;strokeWidth=1.5;${e.dashed?'dashed=1;':''}${e.label?'labelBackgroundColor=#ffffff;fontSize=14;fontColor=#2b2f33;':''}exitX=${ex};exitY=${ey};exitDx=0;exitDy=0;entryX=${nx};entryY=${ny};entryDx=0;entryDy=0;" edge="1" parent="1" source="${e.from}" target="${e.to}"><mxGeometry relative="1" as="geometry">${inner ? `<Array as="points">${inner}</Array>` : ''}</mxGeometry></mxCell>`;
+  });
+  cells += rest.map(nodeCell).join('');
+  return `<mxfile host="BookkeepingBoardBuilder"><diagram name="${esc(doc.client||'Board')}" id="board"><mxGraphModel dx="1200" dy="800" grid="1" gridSize="8" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" math="0" shadow="0"><root><mxCell id="0"/><mxCell id="1" parent="0"/>${cells}</root></mxGraphModel></diagram></mxfile>`;
+}
+async function exportPNG(){
+  const svg = exportSVG(false); const b = bounds(); const scale = 2;
+  const img = new Image(); const url = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = url; });
+  const c = document.createElement('canvas'); c.width = Math.ceil((b.w+80)*scale); c.height = Math.ceil((b.h+80)*scale);
+  const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0,0,c.width,c.height); x.drawImage(img, 0, 0, c.width, c.height);
+  return await new Promise(r => c.toBlob(r, 'image/png'));
+}
+function loadScript(src){ return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('Could not load PowerPoint library (needs internet)')); document.head.appendChild(s); }); }
+async function exportPPTX(){
+  if(!window.PptxGenJS) await loadScript('https://cdnjs.cloudflare.com/ajax/libs/pptxgenjs/3.12.0/pptxgen.bundle.js');
+  const pptx = new window.PptxGenJS(); const b = bounds(), pad = 30;
+  const s = Math.min(1/96, 55/(b.w+pad*2), 55/(b.h+pad*2));
+  const X = v => (v - b.x + pad)*s, Y = v => (v - b.y + pad)*s, pt = fs => Math.max(6, fs*s*72);
+  pptx.defineLayout({name:'BOARD', width:(b.w+pad*2)*s, height:(b.h+pad*2)*s}); pptx.layout = 'BOARD';
+  pptx.title = doc.title || ((doc.client||'Client') + ' – Bookkeeping Workflow');
+  const slide = pptx.addSlide(); slide.background = {color:'FFFFFF'};
+  const hex = c => c.replace('#','').toUpperCase();
+  doc.nodes.filter(n => n.kind==='frame').forEach(n => slide.addText(n.text||'', {shape:pptx.ShapeType.roundRect, rectRadius:.08, x:X(n.x), y:Y(n.y), w:n.w*s, h:n.h*s, fill:{color:'F7F8F9'}, line:{color:'D5DBE0', width:1, dashType:n.dashed?'dash':'solid'}, fontSize:pt(n.fs), bold:!!n.bold, color:'5B646C', align:'left', valign:'top', fontFace:'Arial', margin:4}));
+  doc.edges.forEach(e => {
+    const pts = route(e); if(!pts) return;
+    for(let i=1;i<pts.length;i++){
+      const a = pts[i-1], c = pts[i];
+      slide.addShape(pptx.ShapeType.line, {x:X(Math.min(a.x,c.x)), y:Y(Math.min(a.y,c.y)), w:Math.abs(c.x-a.x)*s, h:Math.abs(c.y-a.y)*s, flipH:c.x<a.x, flipV:c.y<a.y,
+        line:Object.assign({color:'2B2F33', width:1.25}, e.dashed ? {dashType:'dash'} : {}, i===pts.length-1 ? {endArrowType:'triangle'} : {})});
+    }
+    if(e.label){ const q = labelPos(pts), lw = Math.max(40, e.label.length*8 + 16); slide.addText(e.label, {x:X(q.x - lw/2), y:Y(q.y - 11), w:lw*s, h:22*s, fontSize:pt(14), color:'2B2F33', align:'center', valign:'middle', fill:{color:'FFFFFF'}, fontFace:'Arial', margin:0}); }
+  });
+  doc.nodes.filter(n => n.kind!=='frame').forEach(n => {
+    if(n.kind==='text') slide.addText(n.text, {x:X(n.x), y:Y(n.y), w:n.w*s, h:n.h*s, fontSize:pt(n.fs), bold:!!n.bold, color:'121416', align:'left', valign:'top', fontFace:'Arial', margin:0});
+    else if(n.kind==='card'){ const c = COLORS[n.color]||COLORS.gray; const ls = String(n.text||'').split('\n');
+      const runs = ls.map((l,i) => { const m = l.match(BULLET); return {text: m ? m[1] : l, options: Object.assign({breakLine: i < ls.length-1, bold: i===0 || !!n.bold}, m ? {bullet:{indent:Math.max(8, Math.round(pt(n.fs)*1.2))}} : {})}; });
+      slide.addText(runs, {shape:pptx.ShapeType.roundRect, rectRadius:Math.min(.5, (n.rx||10)/Math.min(n.w,n.h)), x:X(n.x), y:Y(n.y), w:n.w*s, h:n.h*s, fill:{color:hex(c.fill)}, line:{color:hex(c.stroke), width:1}, fontSize:pt(n.fs), color:'121416', align:'left', valign:'middle', fontFace:'Arial', margin:6}); }
+    else if(n.kind==='diamond'){ const c = COLORS[n.color]||COLORS.gray; slide.addText(n.text, {shape:pptx.ShapeType.diamond, x:X(n.x), y:Y(n.y), w:n.w*s, h:n.h*s, fill:{color:hex(c.fill)}, line:{color:hex(c.stroke), width:1}, fontSize:pt(n.fs), bold:true, color:'121416', align:'center', valign:'middle', fontFace:'Arial', margin:3}); }
+    else if(n.kind==='table'){ const T = tableLayout(n);
+      if(n.label) slide.addText(n.label, {x:X(n.x), y:Y(n.y), w:n.w*s, h:T.labelH*s, fontSize:pt(13), color:'5B646C', align:'left', valign:'middle', fontFace:'Arial', margin:0});
+      slide.addShape(pptx.ShapeType.roundRect, {x:X(n.x), y:Y(n.y + T.labelH), w:n.w*s, h:(n.h - T.labelH)*s, rectRadius:.04, fill:{color:'FAFAFA'}, line:{color:'E3E5E8', width:1}});
+      const rows = T.rows.map((r,ri) => Array.from({length:T.nc}, (_,ci) => ({text:r[ci]||'', options:{bold:ri===0, fill:{color: ri===0 ? 'F4F5F6' : (ri===n.hl ? 'FCF3C2' : 'FFFFFF')}}})));
+      slide.addTable(rows, {x:X(n.x + T.pad), y:Y(n.y + T.labelH + T.pad), w:(n.w - T.pad*2)*s, colW:T.cols.map(w => w*s), rowH:T.rh.map(h => h*s), fontSize:pt(T.fs), fontFace:'Arial', color:'121416', border:{type:'solid', color:'ECEEF0', pt:.5}, margin:[2,4,2,4], valign:'middle'}); }
+    else { const c = COLORS[n.color]||COLORS.yellow; slide.addText(n.text, {shape:pptx.ShapeType.roundRect, rectRadius:.1, x:X(n.x), y:Y(n.y), w:n.w*s, h:n.h*s, fill:{color:hex(c.fill)}, line:{color:hex(c.stroke), width:1}, fontSize:pt(n.fs), bold:!!n.bold, color:'121416', align:'center', valign:'middle', fontFace:'Arial', margin:3}); }
+  });
+  return await pptx.write({outputType:'blob'});
+}
+
+let DL = null, SAMPLE = null; const inClaude = !!(window.claude && window.claude.use);
+async function saveFile(name, data){
+  if(DL){
+    try{ await DL.save({filename:name, data}); toast('Saved '+name); }
+    catch(e){ toast(e && e.code==='declined' ? 'Download cancelled' : 'Could not save: ' + ((e && e.message) || 'unavailable here')); }
+    return;
+  }
+  const blob = data instanceof Blob ? data : new Blob([data], {type:'application/octet-stream'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+  if(inClaude) toast('If nothing downloaded, use Copy draw.io XML');
+}
+$('#bExport').onclick = ev => { ev.stopPropagation(); $('#exportMenu').classList.toggle('open'); };
+document.addEventListener('click', ev => { if(!ev.target.closest('.menu')) $('#exportMenu').classList.remove('open'); });
+$('#exportMenu').addEventListener('click', async ev => {
+  const b = ev.target.closest('[data-x]'); if(!b) return; $('#exportMenu').classList.remove('open');
+  const x = b.dataset.x, base = slug();
+  try{
+    if(x==='drawio') await saveFile(base+'.drawio', drawioXML());
+    if(x==='svg') await saveFile(base+'.drawio.svg', exportSVG(true));
+    if(x==='png'){ toast('Rendering image…'); await saveFile(base+'.png', await exportPNG()); }
+    if(x==='pptx'){ toast('Building PowerPoint…'); await saveFile(base+'.pptx', await exportPPTX()); }
+    if(x==='json') await saveFile(base+'.json', JSON.stringify({app:'bookkeeping-board-builder', version:2, segment:seg, doc, inputs}, null, 1));
+    if(x==='copy'){ $('#xmlOut').value = drawioXML(); $('#xmlModal').classList.add('open'); $('#xmlOut').select(); }
+  }catch(e){ toast(e.message || 'Export failed'); }
+});
+$('#xmlClose').onclick = () => $('#xmlModal').classList.remove('open');
+$('#xmlCopy').onclick = async () => { try{ await navigator.clipboard.writeText($('#xmlOut').value); toast('Copied draw.io XML'); }catch(e){ $('#xmlOut').select(); toast('Press Ctrl+C to copy'); } };
+$('#bOpen').onclick = () => $('#fOpen').click();
+$('#fOpen').onchange = async ev => {
+  const f = ev.target.files[0]; if(!f) return;
+  try{ const j = JSON.parse(await f.text()); if(!j.doc || !Array.isArray(j.doc.nodes)) throw new Error('Not a board file');
+    if(j.segment && SEGMENTS[j.segment] && j.segment!==seg) loadSegment(j.segment);
+    snapshot(); doc = j.doc; if(j.inputs){ inputs = j.inputs; syncOrder(); saveInputs(); fillInputFields(); renderWsList(); }
+    sel.clear(); commit(); fit(); toast('Board opened in ' + SEGMENTS[seg].name); }
+  catch(e){ toast('Could not open: ' + e.message); }
+  ev.target.value = '';
+};
+
+/* ================= fill from request (Claude, when available) ================= */
+$('#bAI').onclick = async () => {
+  const txt = $('#req').value.trim(); if(!txt) return toast('Paste the request first');
+  const keys = lib.map(l => `${l.key} (${l.name})`).join(', ');
+  const prompt = `Extract bookkeeping board inputs from this client request. Workstream keys available: ${keys}. Reply with JSON only, shaped as {"client":string,"years":string like "2025 & 2026" or "","assets":boolean,"workstreams":[{"key":string,"accounts":[string]}]} listing workstreams in the order the request mentions them. Accounts are bank accounts or cards with last 4 digits, lenders, payroll provider, or sales platforms. Use only facts in the request.\n\nRequest:\n${txt}`;
+  $('#bAI').disabled = true; $('#bAI').textContent = 'Reading request…';
+  try{
+    const r = await SAMPLE.json(prompt, {modelTier:'quick'});
+    if(r.client) inputs.client = r.client; if(r.years) inputs.years = r.years; if(typeof r.assets==='boolean') inputs.assets = r.assets;
+    if(Array.isArray(r.workstreams) && r.workstreams.length){
+      const ks = r.workstreams.map(w => w.key).filter(k => lib.some(l => l.key===k));
+      lib.forEach(l => inputs.on[l.key] = ks.includes(l.key));
+      inputs.order = [...ks, ...inputs.order.filter(k => !ks.includes(k))];
+      r.workstreams.forEach(w => { if(Array.isArray(w.accounts)) inputs.accts[w.key] = w.accounts.join('\n'); });
+    }
+    saveInputs(); $('#client').value = inputs.client; $('#years').value = inputs.years; $('#assets').checked = !!inputs.assets; renderWsList();
+    toast('Inputs filled — check them, then Generate board');
+  }catch(e){ toast(e && e.code==='not_granted' ? 'Claude access was not granted' : 'Could not read the request'); if(e && e.code==='not_granted') $('#aiBox').classList.add('hide'); }
+  $('#bAI').disabled = false; $('#bAI').textContent = 'Fill inputs from request';
+};
+
+/* ================= segments: picker and loading ================= */
+function loadSegment(key){
+  if(!SEGMENTS[key]) return;
+  commitEdit();
+  seg = key; raw.set('bbb.lastSeg', key);
+  // when a segment's built-in OS is updated, older copies saved in this browser are replaced once
+  const ver = SEGMENTS[key].ver || 1;
+  if(store.get('ver', 1) !== ver){ ['lib','cfg','inputs','doc'].forEach(k => { try{ localStorage.removeItem('bbb.'+key+'.'+k); }catch(e){} }); store.set('ver', ver); }
+  const sl = store.get('lib', null);
+  lib = Array.isArray(sl) && sl.length ? sl : segDefaultLib(key);
+  cfg = Object.assign(segCfg(key), store.get('cfg', {}));
+  const si = store.get('inputs', null);
+  inputs = si && typeof si==='object' ? si : defaultInputs();
+  if(!inputs.layout) inputs.layout = defaultLayout(key);
+  syncOrder(); saveInputs(); fillInputFields();
+  $('#segName').textContent = SEGMENTS[key].name; $('#segIco').innerHTML = SEG_ICONS[key];
+  $('#segBarName').textContent = SEGMENTS[key].name; $('#segBarIco').innerHTML = SEG_ICONS[key];
+  document.title = SEGMENTS[key].name + ' · GATP Solutions Board Builder';
+  renderWsList(); renderLib();
+  hist = []; fut = []; sel.clear(); setMode('select');
+  const sd = store.get('doc', null);
+  if(sd && Array.isArray(sd.nodes) && Array.isArray(sd.edges)){
+    doc = sd; $('#notes').innerHTML = '<b>Restored your last ' + esc(SEGMENTS[key].name) + ' board.</b> Press Generate board to rebuild it from the inputs.';
+  } else { doc = generate(); store.set('doc', doc); }
+  applyView(); render(); fit();
+}
+const segOpen = () => $('#segModal').classList.contains('open');
+function openSegPicker(){
+  $('#segGrid').innerHTML = SEG_ORDER.map((k,i) => {
+    const s = SEGMENTS[k];
+    const l = raw.get('bbb.'+k+'.lib', null); const libK = Array.isArray(l) && l.length ? l : s.lib;
+    const inp = raw.get('bbb.'+k+'.inputs', null);
+    const flow = FLOWS[k] && ((inp && inp.layout) || defaultLayout(k))==='flow';
+    const ws = flow ? flowSteps(k) : libK.filter(w => inp && inp.on && inp.on[w.key]!==undefined ? inp.on[w.key] : (!w.optional && !w.custom)).map(w => w.name);
+    const saved = raw.get('bbb.'+k+'.doc', null);
+    return `<button class="seg-btn${k===seg?' cur':''}" data-seg="${k}">
+      <span class="t"><span class="ico">${SEG_ICONS[k]}</span>${esc(s.name)}${saved && saved.nodes ? '<span class="tag">Saved board</span>' : ''}${k===seg?'<span class="tag">Open now</span>':''}</span>
+      <span class="d" style="display:block">${esc(s.blurb)}</span>
+      <span class="w" style="display:block">${flow ? '<b>Process flow:</b> ' + ws.map(esc).join(' → ') : ws.map(esc).join(' · ') || 'No workstreams ticked'}</span></button>`;
+  }).join('');
+  $('#segClose').classList.toggle('hide', !seg);
+  $('#segModal').classList.add('open');
+  const f = $('#segGrid .seg-btn.cur') || $('#segGrid .seg-btn'); if(f) f.focus();
+}
+function closeSegPicker(){ if(seg) $('#segModal').classList.remove('open'); }
+$('#segGrid').addEventListener('click', ev => {
+  const b = ev.target.closest('[data-seg]'); if(!b) return;
+  $('#segModal').classList.remove('open');
+  if(b.dataset.seg !== seg){ loadSegment(b.dataset.seg); toast(SEGMENTS[seg].name + ' opened'); }
+});
+$('#segClose').onclick = closeSegPicker;
+$('#segModal').addEventListener('click', ev => { if(ev.target.id==='segModal') closeSegPicker(); });
+$('#bSeg').onclick = openSegPicker; $('#bSeg2').onclick = openSegPicker;
+
+/* ================= boot ================= */
+$('#bGen').onclick = () => {
+  if(!seg) return openSegPicker();
+  if(doc && doc.nodes.length) snapshot();
+  doc = generate(); sel.clear(); commit(); fit();
+  toast(hist.length ? 'Board generated — Undo restores the previous one' : 'Board generated');
+};
+if(inClaude) $('#xDrawio').classList.add('hide');
+// the board is fitted when a segment loads; later size changes (e.g. the details column opening) keep the view where it is
+
+if(inClaude){
+  window.claude.use('downloads').then(d => { DL = d; if(d) $('#xDrawio').classList.add('hide'); }).catch(()=>{});
+  window.claude.use('sample').then(s => { SAMPLE = s; if(s) $('#aiBox').classList.remove('hide'); }).catch(()=>{});
+}
+openSegPicker(); // the four segments always come first when the app opens
+}
+</script>
+</body>
+</html>

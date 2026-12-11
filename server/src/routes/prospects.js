@@ -1,0 +1,179 @@
+import { Router } from 'express';
+import mongoose from 'mongoose';
+import { ah, HttpError } from '../auth.js';
+import { pm, getSettings, PROSPECT_STATUSES } from '../models/planner.js';
+import { computeEstimate, deadlineCheck } from '../../../shared/estimate.js';
+import { documentRequest, proposal, handover, latestEstimate } from '../services/templates.js';
+
+const r = Router();
+const month = /^\d{4}-\d{2}$/, day = /^\d{4}-\d{2}-\d{2}$/;
+const str = (v, max = 300) => (v == null ? undefined : String(v).trim().slice(0, max));
+const num = (v) => (v === '' || v == null ? undefined : Math.max(0, Number(v) || 0));
+const strList = (v, max = 50) => (Array.isArray(v) ? v.map((x) => String(x).trim()).filter(Boolean).slice(0, max) : undefined);
+
+async function load(id) {
+  if (!mongoose.isObjectIdOrHexString(id)) throw new HttpError(404, 'Prospect not found');
+  const p = await pm().Prospect.findById(id);
+  if (!p) throw new HttpError(404, 'Prospect not found');
+  return p;
+}
+const log = (p, user, action) => { p.activity.push({ by: user.name, action }); if (p.activity.length > 300) p.activity.shift(); };
+
+function applyFields(p, b) {
+  const set = (k, v) => { if (v !== undefined) p.set(k, v); };
+  set('name', str(b.name, 160));
+  set('segment', str(b.segment, 40));
+  set('software', str(b.software, 60));
+  set('source', str(b.source, 120));
+  if (b.contact) { set('contact.name', str(b.contact.name, 120)); set('contact.email', str(b.contact.email, 200)); set('contact.phone', str(b.contact.phone, 40)); }
+  if (b.periodFrom !== undefined) { if (b.periodFrom && !month.test(b.periodFrom)) throw new HttpError(400, 'Period start must be YYYY-MM'); set('periodFrom', b.periodFrom); }
+  if (b.periodTo !== undefined) { if (b.periodTo && !month.test(b.periodTo)) throw new HttpError(400, 'Period end must be YYYY-MM'); set('periodTo', b.periodTo); }
+  if (p.periodFrom && p.periodTo && p.periodFrom > p.periodTo) throw new HttpError(400, 'Period start is after period end');
+  for (const k of ['deadline', 'workStart']) if (b[k] !== undefined) { if (b[k] && !day.test(b[k])) throw new HttpError(400, `${k} must be YYYY-MM-DD`); set(k, b[k]); }
+  set('team', strList(b.team, 100)?.filter((x) => /^[0-9a-f]{24}$/i.test(x)));
+  set('referenceProjects', strList(b.referenceProjects, 100)?.filter((x) => /^[0-9a-f]{24}$/i.test(x)));
+  set('meetingNotes', str(b.meetingNotes, 20000));
+  if (b.setup) {
+    const s = b.setup;
+    for (const k of ['payrollPerMonth', 'assets', 'loans']) set('setup.' + k, num(s[k]));
+    set('setup.portals', strList(s.portals, 30));
+    if (s.recMode) set('setup.recMode', s.recMode === 'month' ? 'month' : 'period');
+    for (const k of ['coa', 'hasAR', 'hasAP']) if (typeof s[k] === 'boolean') set('setup.' + k, s[k]);
+    if (s.manualCounts && typeof s.manualCounts === 'object')
+      set('setup.manualCounts', Object.fromEntries(Object.entries(s.manualCounts).slice(0, 20).map(([k, v]) => [String(k).slice(0, 30), num(v) || 0])));
+  }
+  if (b.countOptions && typeof b.countOptions === 'object') {
+    const o = b.countOptions;
+    set('countOptions', Object.fromEntries(['excludedBankAccounts', 'excludedLoan', 'excludedIC', 'booked', 'na', 'extraAccounts']
+      .map((k) => [k, strList(o[k], 2000) || []])));
+  }
+  if (Array.isArray(b.documents)) {
+    if (b.documents.length > 2000) throw new HttpError(400, 'Too many document rows');
+    set('documents', b.documents.map((d) => ({ name: str(d.name, 300), type: ['bank', 'cc', 'gl'].includes(d.type) ? d.type : 'other',
+      account: str(d.account, 160), month: month.test(d.month || '') ? d.month : '', start: str(d.start, 10), end: str(d.end, 10),
+      count: d.count === '' || d.count == null ? '' : num(d.count), verified: !!d.verified, status: str(d.status, 300), glLines: num(d.glLines),
+      glTx: d.type === 'gl' && Array.isArray(d.glTx) ? d.glTx.slice(0, 60000).map((t) => (Array.isArray(t) ? t.slice(0, 4).map((x) => String(x ?? "").slice(0, 400)) : ["", "", "", ""])) : undefined })));
+  }
+}
+
+r.get('/prospects', ah(async (req, res) => {
+  const filter = PROSPECT_STATUSES.includes(req.query.status) ? { status: req.query.status } : {};
+  const list = await pm().Prospect.find(filter).select('name status segment software deadline periodFrom periodTo contact estimates.version estimates.status estimates.results.totals updatedAt owner')
+    .sort({ updatedAt: -1 }).limit(500).lean();
+  res.json(list.map((p) => {
+    const e = p.estimates?.at(-1);
+    return { id: String(p._id), name: p.name, status: p.status, segment: p.segment, software: p.software, deadline: p.deadline,
+      period: [p.periodFrom, p.periodTo], contact: p.contact?.name || '', updatedAt: p.updatedAt,
+      latest: e ? { version: e.version, status: e.status, hybridHours: e.results?.totals?.hybrid?.hours } : null };
+  }));
+}));
+
+r.post('/prospects', ah(async (req, res) => {
+  if (!str(req.body?.name)) throw new HttpError(400, 'Enter the client name');
+  const p = new (pm().Prospect)({ name: 'x', owner: req.user.id, workStart: new Date().toISOString().slice(0, 10) });
+  applyFields(p, req.body);
+  log(p, req.user, 'Created prospect');
+  await p.save();
+  res.status(201).json(p.toObject());
+}));
+
+r.get('/prospects/:id', ah(async (req, res) => res.json((await load(req.params.id)).toObject())));
+
+r.patch('/prospects/:id', ah(async (req, res) => {
+  const p = await load(req.params.id);
+  applyFields(p, req.body || {});
+  await p.save();
+  res.json(p.toObject());
+}));
+
+r.delete('/prospects/:id', ah(async (req, res) => {
+  if (req.user.role !== 'super_admin') throw new HttpError(403, 'Only Super Admins can delete a prospect');
+  await (await load(req.params.id)).deleteOne();
+  res.json({ ok: true });
+}));
+
+const manualStatuses = ['enquiry', 'meeting', 'documents', 'estimating', 'review', 'proposal_sent', 'accepted', 'lost'];
+r.post('/prospects/:id/status', ah(async (req, res) => {
+  const p = await load(req.params.id);
+  const { status, reason } = req.body || {};
+  if (!manualStatuses.includes(status)) throw new HttpError(400, 'Unknown status (estimates are approved from the estimate)');
+  if (status === 'lost' && !str(reason)) throw new HttpError(400, 'Give the reason the client said no');
+  if ((status === 'proposal_sent' || status === 'accepted') && !latestEstimate(p, 'approved')) throw new HttpError(400, 'Approve an estimate first');
+  p.status = status;
+  if (status === 'lost') p.lostReason = str(reason, 500);
+  log(p, req.user, `Status → ${status}${status === 'lost' ? ` (${p.lostReason})` : ''}`);
+  await p.save();
+  res.json(p.toObject());
+}));
+
+// Save a new estimate version. Units and counts come from the browser (documents never leave it); the server recomputes the hours.
+r.post('/prospects/:id/estimates', ah(async (req, res) => {
+  const p = await load(req.params.id);
+  const b = req.body || {};
+  const { tasks, settings } = await getSettings();
+  const keys = new Set(tasks.map((t) => t.key));
+  const units = Object.fromEntries(Object.entries(b.units || {}).filter(([k]) => keys.has(k)).map(([k, v]) => [k, num(v) || 0]));
+  const overrides = Object.fromEntries(Object.entries(b.overrides || {}).filter(([k, v]) => keys.has(k) && ['automation', 'manual'].includes(v?.tier))
+    .map(([k, v]) => [k, { tier: v.tier, note: str(v.note, 300) || '' }]));
+  const extras = (Array.isArray(b.extras) ? b.extras : []).slice(0, 50).map((e) => ({ name: str(e.name, 120) || 'Additional task', qty: num(e.qty) || 0, minutes: num(e.minutes) || 0 }));
+  const decisions = b.decisions && typeof b.decisions === 'object' ? b.decisions : {};
+  const results = computeEstimate({ tasks, units, decisions, overrides, extras, settings });
+  const cap = b.capacity && Number.isFinite(Number(b.capacity.hours)) ? b.capacity : null;
+  const version = (p.estimates.at(-1)?.version || 0) + 1;
+  p.estimates.push({ version, status: 'draft', note: str(b.note, 2000), months: strList(b.months, 240), units, counts: b.counts || null,
+    decisions, overrides, extras, tasks, settings, results, capacity: cap, deadline: cap ? deadlineCheck(results.totals, cap, settings) : null,
+    createdBy: req.user.name });
+  if (['enquiry', 'meeting', 'documents'].includes(p.status)) p.status = 'estimating';
+  log(p, req.user, `Saved estimate v${version} (Hybrid ${results.totals.hybrid.hours} h)`);
+  await p.save();
+  res.status(201).json(p.toObject());
+}));
+
+r.patch('/prospects/:id/estimates/:version', ah(async (req, res) => {
+  const p = await load(req.params.id);
+  const e = p.estimates.find((x) => x.version === Number(req.params.version));
+  if (!e) throw new HttpError(404, 'Estimate version not found');
+  const { action, price, proposedDeadline, note } = req.body || {};
+  if (note !== undefined) e.note = str(note, 2000);
+  if (price !== undefined || proposedDeadline !== undefined) {
+    if (!req.user.canApprove) throw new HttpError(403, 'Only approvers set the price and timeline');
+    if (price) e.price = { amount: num(price.amount), currency: str(price.currency, 8) || 'USD', note: str(price.note, 300) };
+    if (proposedDeadline !== undefined) { if (proposedDeadline && !day.test(proposedDeadline)) throw new HttpError(400, 'Date must be YYYY-MM-DD'); e.proposedDeadline = proposedDeadline; }
+  }
+  if (action === 'review') {
+    e.status = 'reviewed'; e.reviewedBy = req.user.name; e.reviewedAt = new Date();
+    p.status = 'review'; log(p, req.user, `Reviewed estimate v${e.version}`);
+  } else if (action === 'approve') {
+    if (!req.user.canApprove) throw new HttpError(403, 'Only approvers can approve an estimate');
+    if (!e.price?.amount) throw new HttpError(400, 'Set the price before approving');
+    e.status = 'approved'; e.approvedBy = req.user.name; e.approvedAt = new Date();
+    p.status = 'approved'; log(p, req.user, `Approved estimate v${e.version}`);
+  } else if (action === 'reopen') {
+    if (!req.user.canApprove) throw new HttpError(403, 'Only approvers can reopen an approved estimate');
+    e.status = 'draft'; log(p, req.user, `Reopened estimate v${e.version}`);
+  } else if (action) throw new HttpError(400, 'Unknown action');
+  p.markModified('estimates');
+  await p.save();
+  res.json(p.toObject());
+}));
+
+r.get('/prospects/:id/mail/:kind', ah(async (req, res) => {
+  const p = (await load(req.params.id)).toObject();
+  if (req.params.kind === 'document-request') return res.json(documentRequest(p, req.user.name));
+  if (req.params.kind === 'proposal') {
+    const m = proposal(p, req.user.name);
+    if (!m) throw new HttpError(400, 'Approve an estimate before writing the proposal');
+    return res.json(m);
+  }
+  throw new HttpError(404, 'Unknown email');
+}));
+
+r.get('/prospects/:id/handover', ah(async (req, res) => {
+  const doc = await load(req.params.id);
+  if (doc.status !== 'accepted') throw new HttpError(400, 'Mark the client as accepted first');
+  const pack = handover(doc.toObject());
+  if (!doc.handoverAt) { doc.handoverAt = new Date(); log(doc, req.user, 'Created handover pack'); await doc.save(); }
+  res.json(pack);
+}));
+
+export default r;

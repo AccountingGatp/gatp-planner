@@ -1,0 +1,42 @@
+[
+ {
+  "_id": {
+   "$oid": "6affec83763f1cacbcc36719"
+  },
+  "client": {
+   "$oid": "64b000000000000000000001"
+  },
+  "name": "LXP Bookkeeping",
+  "businessType": "E-commerce"
+ },
+ {
+  "_id": {
+   "$oid": "6afff706dd2acbc38db65bec"
+  },
+  "client": {
+   "$oid": "64b000000000000000000002"
+  },
+  "name": "Empire Bookkeeping",
+  "businessType": "Tours & activities"
+ },
+ {
+  "_id": {
+   "$oid": "6afff707dd2acbc38db65bf4"
+  },
+  "client": {
+   "$oid": "64b000000000000000000003"
+  },
+  "name": "Hamilton Bookkeeping",
+  "businessType": "Real estate"
+ },
+ {
+  "_id": {
+   "$oid": "64c000000000000000000004"
+  },
+  "client": {
+   "$oid": "64b000000000000000000004"
+  },
+  "name": "Healthnomics Bookkeeping",
+  "businessType": "Healthcare clinics"
+ }
+]

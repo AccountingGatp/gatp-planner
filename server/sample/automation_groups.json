@@ -1,0 +1,51 @@
+[
+ {
+  "_id": {
+   "$oid": "6afff706dd2acbc38db65bec"
+  },
+  "links": [
+   {
+    "name": "Empire Categorizer",
+    "url": "https://empirecategoriser.vercel.app/"
+   },
+   {
+    "name": "Empire Payroll",
+    "url": "https://empire-payroll-six.vercel.app/"
+   },
+   {
+    "name": "Empire Month-End Entries",
+    "url": "https://month-end-entries.vercel.app/"
+   }
+  ]
+ },
+ {
+  "_id": {
+   "$oid": "6afff707dd2acbc38db65bf4"
+  },
+  "links": [
+   {
+    "name": "Bank Matching",
+    "url": "https://hamilton-bank-matching.vercel.app/"
+   },
+   {
+    "name": "Duplicate Invoice Checker",
+    "url": "https://hamilton-duplicate-invoice.vercel.app/"
+   }
+  ]
+ },
+ {
+  "_id": {
+   "$oid": "6affec83763f1cacbcc36719"
+  },
+  "links": [
+   {
+    "name": "Settlement Automation",
+    "url": "https://settelement.vercel.app/"
+   },
+   {
+    "name": "Bill Automation",
+    "url": "https://lxp-bill-automation.vercel.app/"
+   }
+  ]
+ }
+]

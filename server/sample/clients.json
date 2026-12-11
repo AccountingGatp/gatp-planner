@@ -1,0 +1,30 @@
+[
+ {
+  "_id": {
+   "$oid": "64b000000000000000000001"
+  },
+  "name": "LXP Enterprises",
+  "status": "active"
+ },
+ {
+  "_id": {
+   "$oid": "64b000000000000000000002"
+  },
+  "name": "Empire Tours",
+  "status": "active"
+ },
+ {
+  "_id": {
+   "$oid": "64b000000000000000000003"
+  },
+  "name": "Hamilton Properties",
+  "status": "active"
+ },
+ {
+  "_id": {
+   "$oid": "64b000000000000000000004"
+  },
+  "name": "Healthnomics",
+  "status": "active"
+ }
+]

@@ -1,0 +1,100 @@
+// API tests against an in-memory MongoDB loaded with server/sample. Needs mongodb-memory-server to download
+// a MongoDB binary the first time (internet access to fastdl.mongodb.org).
+import test, { before, after } from 'node:test';
+import assert from 'node:assert/strict';
+
+process.env.DEV_LOGIN = 'true';
+delete process.env.WORKFLOW_MONGODB_URI;
+const { createApp } = await import('../src/app.js');
+const { connect, disconnect } = await import('../src/db.js');
+const { wf } = await import('../src/models/workflow.js');
+
+let server, base, cookie = '';
+const call = async (method, path, body) => {
+  const res = await fetch(base + path, { method, headers: { 'content-type': 'application/json', 'x-gatp-planner': '1', cookie }, body: body ? JSON.stringify(body) : undefined });
+  const set = res.headers.get('set-cookie');
+  if (set) cookie = set.split(';')[0];
+  const data = await res.json().catch(() => null);
+  return { status: res.status, data };
+};
+
+before(async () => {
+  await connect();
+  server = createApp().listen(0);
+  base = `http://127.0.0.1:${server.address().port}/api`;
+});
+after(async () => { server?.close(); await disconnect(); });
+
+test('sign-in follows Workflow roles', async () => {
+  assert.equal((await call('GET', '/prospects')).status, 401);
+  assert.equal((await call('POST', '/auth/dev', { email: 'emp.a@demo.test' })).status, 403, 'employees have no access by default');
+  const me = await call('POST', '/auth/dev', { email: 'owner@demo.test' });
+  assert.equal(me.status, 200);
+  assert.equal(me.data.canApprove, true);
+});
+
+test('Workflow data cannot be written', async () => {
+  const { User } = wf();
+  await assert.rejects(User.updateOne({ email: 'owner@demo.test' }, { $set: { role: 'employee' } }), /read-only/);
+  await assert.rejects(new User({ name: 'x', email: 'x@y.z' }).save(), /read-only/);
+});
+
+test('catalog and hybrid read Workflow tasks by segment', async () => {
+  const segs = await call('GET', '/catalog/segments');
+  const ecom = segs.data.find((s) => s.key === 'ecommerce');
+  assert.equal(ecom.projects[0].name, 'LXP Bookkeeping');
+  const tasks = await call('GET', '/catalog/tasks?segment=ecommerce');
+  const settle = tasks.data.tasks.find((t) => /Settlement/.test(t.title));
+  assert.equal(settle.code, 'A');
+  assert.equal(settle.app.name, 'Settlement Automation');
+  const h = await call('POST', '/hybrid/resolve', { segment: 'ecommerce', portals: ['Amazon'] });
+  assert.equal(h.data.decisions.portal_rec.tier, 'automation');
+  assert.equal(h.data.decisions.payroll_je.tier, 'manual');
+});
+
+test('capacity removes Daily Work leave', async () => {
+  const c = await call('POST', '/capacity', { start: '2026-12-21', deadline: '2026-12-31', memberIds: ['64a000000000000000000004', '64a000000000000000000005'] });
+  assert.equal(c.data.workingDays, 8);
+  assert.equal(c.data.hours, (7 + 5) * 8);
+});
+
+test('client journey: prospect → estimate → approve → proposal → accepted → handover', async () => {
+  const p = (await call('POST', '/prospects', { name: 'Acme Store LLC', segment: 'ecommerce', software: 'QuickBooks Online', periodFrom: '2026-06', periodTo: '2026-08',
+    contact: { name: 'Jane Doe', email: 'jane@acme.test' }, setup: { portals: ['Amazon'] } })).data;
+  assert.equal(p.status, 'enquiry');
+  const docMail = await call('GET', `/prospects/${p._id}/mail/document-request`);
+  assert.match(docMail.data.body, /Amazon/);
+  const saved = await call('POST', `/prospects/${p._id}/estimates`, { units: { bank_cat: 300, bank_rec: 6, portal_rec: 3 }, months: ['2026-06', '2026-07', '2026-08'],
+    decisions: { portal_rec: { tier: 'automation', reason: 'Status A' } }, counts: { accounts: [{ account: 'BofA 0463', missing: ['2026-08'], type: 'bank', basis: 'statements' }] } });
+  assert.equal(saved.status, 201);
+  const est = saved.data.estimates[0];
+  assert.equal(est.results.totals.manual.minutes, est.results.totals.automation.minutes * 2);
+  assert.equal((await call('POST', `/prospects/${p._id}/status`, { status: 'proposal_sent' })).status, 400, 'needs an approved estimate');
+  assert.equal((await call('PATCH', `/prospects/${p._id}/estimates/1`, { action: 'approve' })).status, 400, 'needs a price');
+  const ok = await call('PATCH', `/prospects/${p._id}/estimates/1`, { price: { amount: 2500, currency: 'USD' }, proposedDeadline: '2026-12-31', action: 'approve' });
+  assert.equal(ok.data.status, 'approved');
+  const prop = await call('GET', `/prospects/${p._id}/mail/proposal`);
+  assert.match(prop.data.body, /USD 2,500/);
+  assert.doesNotMatch(prop.data.body, /hours|Hybrid|Manual/i, 'no internal numbers in the client email');
+  assert.equal((await call('GET', `/prospects/${p._id}/handover`)).status, 400);
+  assert.equal((await call('POST', `/prospects/${p._id}/status`, { status: 'accepted' })).status, 200);
+  const pack = await call('GET', `/prospects/${p._id}/handover`);
+  assert.equal(pack.data.boardSettings.kind, 'sop-settings');
+  assert.ok(pack.data.boardSettings.lib.length > 0);
+  assert.equal((await call('POST', `/prospects/${p._id}/status`, { status: 'lost' })).status, 400, 'lost needs a reason');
+});
+
+test('approvers only: a manager cannot approve', async () => {
+  await call('POST', '/auth/logout', {});
+  cookie = '';
+  await call('POST', '/auth/dev', { email: 'manager@demo.test' });
+  const p = (await call('POST', '/prospects', { name: 'Beta LLC' })).data;
+  await call('POST', `/prospects/${p._id}/estimates`, { units: { bank_cat: 10 } });
+  assert.equal((await call('PATCH', `/prospects/${p._id}/estimates/1`, { price: { amount: 100 } })).status, 403);
+  assert.equal((await call('PATCH', `/prospects/${p._id}/estimates/1`, { action: 'review' })).status, 200);
+});
+
+test('writes without the app header are refused', async () => {
+  const res = await fetch(base + '/prospects', { method: 'POST', headers: { cookie, 'content-type': 'application/x-www-form-urlencoded' }, body: 'name=x' });
+  assert.equal(res.status, 403);
+});

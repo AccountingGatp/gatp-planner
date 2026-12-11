@@ -1,0 +1,171 @@
+# GATP Planner – setup guide
+
+GATP Planner scopes a new client and turns their documents into a three-tier timeline (Automation, Manual, Hybrid).
+It follows the client from first enquiry to an accepted proposal and a handover pack for the team.
+
+It is a **separate app**. It **reads** Workflow's MongoDB (users, projects, Master Task List, Automations, Daily Work leave)
+and **writes only to its own database**, `gatp_planner`. It can never change Workflow data: every write to a Workflow
+collection is refused in code, and you also give it a read-only database user.
+
+---
+
+## 1. What is in the zip
+
+| Folder | What it is |
+|---|---|
+| `client/` | React + Vite website. Reads client files **in the browser**; files are never uploaded. |
+| `client/public/board.html` | Your Bookkeeping Board Builder (OS Board), served at `/board.html`. |
+| `server/` | Node + Express API, Mongoose models, Google sign-in, OpenAI call. |
+| `server/sample/` | Demo data shaped exactly like Workflow's collections, for local testing. |
+| `shared/` | The rules used by both sides: counting (statements vs GL), the three tiers, Hybrid lookup, deadline and capacity. |
+| `api/index.js`, `vercel.json` | Vercel deployment (same layout as Workflow). |
+
+## 2. Decisions taken for version 1 (change any of them later)
+
+1. **Convert to client = handover pack.** On acceptance the app produces notes, a task list with SOP and app links, and an OS settings file for the Board Builder. The TL creates the client in Workflow. The app does not write into Workflow.
+2. **Emails are written, not sent.** The app writes the document request and the proposal; you copy them into Gmail or the Workflow mail thread. Internal hours never appear in client emails.
+3. **Who can sign in:** Workflow roles `super_admin`, `manager`, `admin` (setting `PLANNER_ROLES`).
+   **Who sets the price and approves:** Super Admins plus the emails in `APPROVER_EMAILS` (put Nikhar sir's email there).
+   **Who changes the minutes and segments (Settings page):** Super Admins and managers.
+4. **AI:** OpenAI, only for statements the browser cannot read (scanned PDFs, photos). It asks for confirmation before sending a file.
+
+---
+
+## 3. Try it on your computer (about 10 minutes)
+
+Needs Node.js 20 or newer.
+
+```bash
+cd gatp-planner
+npm run install:all
+cp server/.env.example server/.env      # leave WORKFLOW_MONGODB_URI empty for now; DEV_LOGIN=true is already set
+npm run dev:server                      # API on http://localhost:4100 (in-memory MongoDB + demo data)
+npm run dev:client                      # in a second terminal: website on http://localhost:5174
+```
+
+Open http://localhost:5174 and sign in with **owner@demo.test**. Other demo accounts: `manager@demo.test`, `tl@demo.test`.
+`emp.a@demo.test` is an employee, so the app refuses it (as it should).
+
+The first `dev:server` downloads a MongoDB binary for the in-memory database (needs internet).
+
+### Try it with your real Workflow data, still on your computer
+
+Export a few collections and drop the files into `server/sample/` (they replace the demo files with the same name):
+
+```bash
+# Workflow database
+mongoexport --uri "<WORKFLOW URI>" --collection users              --jsonArray --out server/sample/users.json
+mongoexport --uri "<WORKFLOW URI>" --collection clients            --jsonArray --out server/sample/clients.json
+mongoexport --uri "<WORKFLOW URI>" --collection clientprojects     --jsonArray --out server/sample/clientprojects.json
+mongoexport --uri "<WORKFLOW URI>" --collection project_work_items --jsonArray --out server/sample/project_work_items.json
+mongoexport --uri "<WORKFLOW URI>" --collection automation_groups  --jsonArray --out server/sample/automation_groups.json
+# Daily Work database (default name workflow_daily_work)
+mongoexport --uri "<DAILY WORK URI>" --collection leave             --jsonArray --out server/sample/daily/leave.json
+mongoexport --uri "<DAILY WORK URI>" --collection work_distribution --jsonArray --out server/sample/daily/work_distribution.json
+```
+
+Do not commit these files: they contain real names and emails. `server/sample/*.json` from your export should stay on your computer.
+
+Or point the app straight at Atlas: fill in the database settings in `server/.env` (section 4) and restart.
+
+---
+
+## 4. Database (MongoDB Atlas, same cluster as Workflow)
+
+Atlas → **Database Access** → Add New Database User. Create **two** users:
+
+| User | Built-in role | On database | Used as |
+|---|---|---|---|
+| `planner_read` | `read` | Workflow's database (the one in Workflow's `MONGODB_URI`) | Workflow data |
+| | `read` | `workflow_daily_work` (or Workflow's `DAILY_WORK_DB_NAME`) | Leave, work distribution |
+| `planner_app` | `readWrite` | `gatp_planner` | This app's own data |
+
+Use "Specific Privileges" when adding the roles so each user only gets those databases.
+Network Access already allows `0.0.0.0/0` for Workflow on Vercel, so nothing changes there.
+
+Settings (in `server/.env` locally, in Vercel for production):
+
+| Variable | Value |
+|---|---|
+| `WORKFLOW_MONGODB_URI` | connection string of `planner_read` |
+| `WORKFLOW_DB_NAME` | only if the database name is not in that string (copy Workflow's `WORKFLOW_MONGODB_DB_NAME` if it has one) |
+| `DAILY_WORK_DB_NAME` | `workflow_daily_work` unless Workflow uses another name |
+| `PLANNER_MONGODB_URI` | connection string of `planner_app` |
+| `PLANNER_DB_NAME` | `gatp_planner` |
+
+## 5. Google sign-in
+
+Use the **same** OAuth client as Workflow: Google Cloud → Google Auth Platform → Clients → your Workflow web client →
+**Authorized JavaScript origins** → add the planner's address (for example `https://gatp-planner.vercel.app`, and
+`http://localhost:5174` for local testing). Then set:
+
+| Variable | Value |
+|---|---|
+| `GOOGLE_SIGN_IN_CLIENT_ID` | the same client ID as Workflow |
+| `ALLOWED_EMAIL_DOMAIN` | your company domain, e.g. `gatpsolutions.com` (optional but recommended) |
+| `JWT_SECRET` | a long random string; generate with `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"` |
+| `PLANNER_ROLES` | `super_admin,manager,admin` |
+| `APPROVER_EMAILS` | Nikhar sir's email (comma separated for more) |
+
+A person can sign in only if their email exists in Workflow's `users`, is active, and has an allowed role.
+
+## 6. OpenAI
+
+| Variable | Value |
+|---|---|
+| `OPENAI_API_KEY` | your key. Put it only in Vercel / `.env`, never in code or chat. |
+| `OPENAI_MODEL` | a model your key can use **that reads images** (needed for scanned statements) |
+
+Without these two, everything works except the "Read with AI" button.
+
+## 7. Put it online (GitHub + Vercel)
+
+1. Create an empty GitHub repo, e.g. `AccountingGatp/gatp-planner`, and push this folder:
+   ```bash
+   cd gatp-planner && git init && git add . && git commit -m "GATP Planner v1"
+   git branch -M main && git remote add origin https://github.com/AccountingGatp/gatp-planner.git && git push -u origin main
+   ```
+2. Vercel → Add New → Project → import the repo. Leave Root Directory as the repo root; `vercel.json` has the rest.
+3. Environment variables: everything from sections 4, 5 and 6. **Do not** set `DEV_LOGIN` on Vercel (it is ignored there anyway).
+4. Deploy. Add the Vercel address to the Google origins (section 5) if you haven't yet.
+5. Open the site, sign in, go to **Settings**: check the minutes (ma'am's sheet), and check which Workflow projects belong to each segment.
+
+## 8. Using it, step by step
+
+1. **Prospects → New prospect** when the enquiry email arrives.
+2. **Setup** during the meeting: segment, software, period, deadline, payroll, assets, loans, portals.
+3. **Proposal → Write document request**, send it. Mark "Documents requested".
+4. **Documents**: drop the GL (Excel/CSV), statements (PDF/CSV/Excel/OFX/QBO) or one ZIP. Check each row, fix account names
+   (same name + last 4 digits for every file of an account), tick **Verified**, **Save documents**.
+5. **Estimate**: check coverage, untick non-bank accounts, click **Look up automation in Workflow**, choose the team, **Check capacity**,
+   change any Hybrid row with a reason, **Save as version**. Ma'am marks it reviewed; Nikhar sir sets price and date and **Approves**.
+6. **Proposal → Write proposal**, send it, mark "Proposal sent". When the client says yes, **Client accepted**; if no, mark lost with the reason,
+   or change the scope and save a new version.
+7. **Handover**: create the pack, give the notes to the TL, import the OS settings file into the OS Board.
+
+Hybrid is only as good as Workflow's tags. Before relying on it, TLs should set **A / YTA / N/A** on every master task and
+add each automation app on Workflow's Automations page. The **Automation catalog** page shows how far each segment is.
+
+## 9. Tests
+
+```bash
+npm test
+```
+
+Runs the counting, tier, Hybrid and file-reading tests, plus API tests against an in-memory MongoDB (downloads MongoDB the first time).
+
+---
+
+## 10. Known limits of version 1
+
+- **Not tested against a real MongoDB yet.** The build environment could not download MongoDB, so the API tests (`server/test/api.test.js`)
+  have not been run. The counting, tiers, Hybrid and file readers are tested (14 tests pass), and every screen was clicked through in a
+  browser against a stand-in API. Run `npm test` first and tell me anything that fails.
+- Hybrid matches Workflow tasks by keywords (Settings → Time standards → Keywords). Check the "Why" column on the first few clients and adjust keywords.
+- Workflow has no task → app link yet, so the app is found by name similarity within the project. Adding an `automationApp` field
+  to Workflow's master tasks (name + URL) makes this exact; the planner already reads that field if it exists.
+- Old `.xls` files: save as `.xlsx` or `.csv`. GLs must be Excel/CSV (PDF GLs lose their columns).
+- PDF statement counts are a best guess (printed totals where the bank prints them, otherwise lines with a date and an amount). Always check before ticking Verified.
+- Very large GLs (above roughly 50,000 transactions) can hit Vercel's 4.5 MB request limit when saving. Split by year.
+- Work Distribution hours are treated as hours per day when you tick "Subtract hours already assigned". Confirm that is how your team uses them.
+- The OS Board is your existing Board Builder page. The planner hands it a settings file; it does not draw the board by itself yet.
