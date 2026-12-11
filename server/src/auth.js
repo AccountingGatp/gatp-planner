@@ -1,9 +1,11 @@
 // Sign-in with the same Google Workspace accounts as Workflow.
 // The person must exist in Workflow's `users` collection, be active, and have an allowed role.
+import { timingSafeEqual } from 'node:crypto';
 import { Router } from 'express';
 import jwt from 'jsonwebtoken';
 import { OAuth2Client } from 'google-auth-library';
 import { getWorkflowUser } from './services/workflow-data.js';
+import { testLoginEnabled } from './test-login.js';
 
 const COOKIE = 'planner_session';
 const google = new OAuth2Client();
@@ -11,6 +13,7 @@ const list = (v) => String(v || '').split(',').map((s) => s.trim().toLowerCase()
 export const allowedRoles = () => list(process.env.PLANNER_ROLES || 'super_admin,manager,admin');
 const approverEmails = () => list(process.env.APPROVER_EMAILS);
 const settingsRoles = ['super_admin', 'manager'];
+const testUser = { _id: 'planner-test-account', name: 'Planner Test User', email: '', role: 'super_admin' };
 
 export class HttpError extends Error { constructor(status, message) { super(message); this.status = status; } }
 export const ah = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -38,9 +41,10 @@ async function findUser(filter) {
   return user;
 }
 
-function setSession(res, user) {
-  const token = jwt.sign({ uid: String(user._id) }, secret(), { expiresIn: '30d' });
-  res.cookie(COOKIE, token, { httpOnly: true, sameSite: 'lax', secure: !!process.env.VERCEL, maxAge: 30 * 864e5, path: '/' });
+function setSession(res, user, test = false) {
+  const lifetime = test ? 8 * 60 * 60 : 30 * 24 * 60 * 60;
+  const token = jwt.sign({ uid: String(user._id), ...(test ? { test: true } : {}) }, secret(), { expiresIn: lifetime });
+  res.cookie(COOKIE, token, { httpOnly: true, sameSite: 'lax', secure: !!process.env.VERCEL, maxAge: lifetime * 1000, path: '/' });
 }
 
 function readCookie(req) {
@@ -57,6 +61,13 @@ export const requireAuth = ah(async (req, _res, next) => {
   if (!token) throw new HttpError(401, 'Sign in required');
   let payload;
   try { payload = jwt.verify(token, secret()); } catch { throw new HttpError(401, 'Session expired, sign in again'); }
+  if (payload.test === true || testLoginEnabled()) {
+    if (!testLoginEnabled() || payload.test !== true || payload.uid !== testUser._id) {
+      throw new HttpError(401, 'Session expired, sign in again');
+    }
+    req.user = profile(testUser);
+    return next();
+  }
   const user = await findUser({ _id: payload.uid }).catch((error) => {
     if (error.status === 403) throw new HttpError(401, 'Your access has changed, sign in again');
     throw error;
@@ -75,16 +86,29 @@ export function jsonOnly(req, _res, next) {
 export const requireApprover = (req, _res, next) => (req.user.canApprove ? next() : next(new HttpError(403, 'Only approvers can do this')));
 export const requireSettingsEditor = (req, _res, next) => (req.user.canEditSettings ? next() : next(new HttpError(403, 'Only Super Admins and managers can change settings')));
 
-const devLoginOn = () => process.env.DEV_LOGIN === 'true' && !process.env.VERCEL && process.env.NODE_ENV !== 'production';
+const devLoginOn = () => !testLoginEnabled() && process.env.DEV_LOGIN === 'true' && !process.env.VERCEL && process.env.NODE_ENV !== 'production';
 
 export const authRoutes = Router();
 
 authRoutes.get('/config', (_req, res) => res.json({
-  googleClientId: process.env.GOOGLE_SIGN_IN_CLIENT_ID || null,
+  googleClientId: testLoginEnabled() ? null : process.env.GOOGLE_SIGN_IN_CLIENT_ID || null,
   devLogin: devLoginOn(),
+  testLogin: testLoginEnabled(),
 }));
 
+authRoutes.post('/test', (req, res) => {
+  if (!testLoginEnabled()) throw new HttpError(404, 'Not found');
+  const supplied = Buffer.from(typeof req.body?.password === 'string' ? req.body.password : '');
+  const expected = Buffer.from(process.env.PLANNER_TEST_PASSWORD);
+  if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) {
+    throw new HttpError(401, 'Incorrect password');
+  }
+  setSession(res, testUser, true);
+  res.json(profile(testUser));
+});
+
 authRoutes.post('/google', ah(async (req, res) => {
+  if (testLoginEnabled()) throw new HttpError(404, 'Google sign-in is disabled during testing');
   const audience = process.env.GOOGLE_SIGN_IN_CLIENT_ID;
   if (!audience) throw new HttpError(404, 'Google sign-in is not configured');
   let payload;

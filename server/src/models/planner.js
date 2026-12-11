@@ -1,6 +1,7 @@
 // This app's own collections, in the planner database (default name: gatp_planner).
 import mongoose from 'mongoose';
 import { db } from '../db.js';
+import { testLoginEnabled } from '../test-login.js';
 import { DEFAULT_TASKS, DEFAULT_SETTINGS } from '../../../shared/catalog.js';
 
 const { Schema } = mongoose;
@@ -81,6 +82,12 @@ prospectSchema.index({ status: 1, updatedAt: -1 });
 export function pm() {
   const { planner } = db();
   const m = (name, schema, coll) => planner.models[name] || planner.model(name, schema, coll);
+  if (testLoginEnabled()) {
+    return {
+      Settings: m('TestSettings', settingsSchema, 'test_settings'),
+      Prospect: m('TestProspect', prospectSchema, 'test_prospects'),
+    };
+  }
   return {
     Settings: m('Settings', settingsSchema, 'settings'),
     Prospect: m('Prospect', prospectSchema, 'prospects'),

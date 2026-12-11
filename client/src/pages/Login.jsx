@@ -4,6 +4,8 @@ import { api } from '../lib/api.js';
 export default function Login({ onSignedIn }) {
   const [config, setConfig] = useState(null);
   const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [signingIn, setSigningIn] = useState(false);
   const [error, setError] = useState('');
   const button = useRef(null);
 
@@ -32,13 +34,33 @@ export default function Login({ onSignedIn }) {
     try { onSignedIn(await api('/auth/dev', { method: 'POST', body: { email } })); } catch (err) { setError(err.message); }
   };
 
+  const signInForTesting = async (e) => {
+    e.preventDefault();
+    setError('');
+    setSigningIn(true);
+    try {
+      onSignedIn(await api('/auth/test', { method: 'POST', body: { password } }));
+    } catch (err) {
+      setError(err.message);
+      setSigningIn(false);
+    }
+  };
+
   return (
     <div className="center">
       <div className="card login">
         <h1>GATP Planner</h1>
-        <p className="hint">Scope new clients, build the three-tier timeline and hand them over to the team. Sign in with your GATP Google account.</p>
-        <div ref={button} style={{ margin: '16px 0' }} />
-        {config && !config.googleClientId && !config.devLogin && <p className="error">Google sign-in is not configured (GOOGLE_SIGN_IN_CLIENT_ID).</p>}
+        {config?.googleClientId && <div ref={button} style={{ margin: '16px 0' }} />}
+        {config && !config.googleClientId && !config.devLogin && !config.testLogin && <p className="error">Sign-in is not configured.</p>}
+        {config?.testLogin && (
+          <form onSubmit={signInForTesting}>
+            <label htmlFor="planner-test-password">Test password</label>
+            <div className="row">
+              <input id="planner-test-password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+              <button className="primary" disabled={signingIn}>Sign in</button>
+            </div>
+          </form>
+        )}
         {config?.devLogin && (
           <form onSubmit={dev}>
             <label>Local development: sign in by Workflow email</label>

@@ -104,7 +104,11 @@ Settings (in `server/.env` locally, in Vercel for production):
 | `PLANNER_MONGODB_URI` | connection string of `planner_app` |
 | `PLANNER_DB_NAME` | `gatp_planner` |
 
-## 5. Google sign-in
+## 5. Sign-in
+
+For temporary password testing, first enable **Vercel Authentication → All Deployments** for `gatp-planner`. Set `PLANNER_TEST_PASSWORD` and `JWT_SECRET` in the protected Vercel project. Test sign-ins use a shared test account, and the Planner saves test prospects and settings in separate collections. Remove `PLANNER_TEST_PASSWORD` and redeploy to end testing and return to Google sign-in and the regular collections. Keep Vercel Authentication enabled while the test password is active.
+
+### Google sign-in
 
 Use the **same** OAuth client as Workflow: Google Cloud → Google Auth Platform → Clients → your Workflow web client →
 **Authorized JavaScript origins** → add the planner's address (for example `https://gatp-planner.vercel.app`, and
