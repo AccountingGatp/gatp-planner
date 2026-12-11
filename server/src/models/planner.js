@@ -83,7 +83,7 @@ const prospectSchema = new Schema({
       reference: String, clientName: String, contactName: String, contactEmail: String, sender: String, replyTo: String,
       plans: [new Schema({ id: String, version: Number, name: String, scope: String, amount: Number, currency: String,
         billing: { type: String, enum: ['once', 'monthly'], default: 'once' }, deadline: String, period: String }, { _id: false })],
-      sentAt: Date, selectedVersion: Number, selectedAt: Date, selectedBy: String,
+      sentAt: Date, selectedVersion: Number, selectedAt: Date, selectedBy: String, portalExpiresAt: Date,
     }, { _id: false }),
     default: undefined,
   },

@@ -19,6 +19,13 @@ export default function Prospect({ me }) {
   const load = useCallback(() => api('/prospects/' + id).then(setP).catch((e) => setError(e.message)), [id]);
   useEffect(() => { load(); api('/settings').then(setSettings).catch((e) => setError(e.message)); }, [load]);
 
+  const waitingOnClient = Boolean(p?.clientProposal?.portalExpiresAt && !p.clientProposal.selectedAt && p.status !== 'lost');
+  useEffect(() => {
+    if (!waitingOnClient) return;
+    const timer = setInterval(load, 15000);
+    return () => clearInterval(timer);
+  }, [waitingOnClient, load]);
+
   const save = async (patch) => {
     setError('');
     try { const next = await api('/prospects/' + id, { method: 'PATCH', body: patch }); setP(next); return next; }
@@ -42,7 +49,7 @@ export default function Prospect({ me }) {
       {tab === 'setup' && <Setup p={p} settings={settings} save={save} />}
       {tab === 'documents' && <Documents p={p} save={save} />}
       {tab === 'estimate' && <Estimate p={p} settings={settings} me={me} save={save} setP={setP} />}
-      {tab === 'proposal' && <Proposal p={p} me={me} setP={setP} openEstimate={() => setTab('estimate')} openHandover={() => setTab('handover')} />}
+      {tab === 'proposal' && <Proposal p={p} setP={setP} openEstimate={() => setTab('estimate')} openHandover={() => setTab('handover')} />}
       {tab === 'handover' && <Handover p={p} />}
       {tab === 'activity' && (
         <div className="card"><h2>Activity</h2>

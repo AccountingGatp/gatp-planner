@@ -14,7 +14,12 @@ export default function Prospects() {
   const [error, setError] = useState('');
   const nav = useNavigate();
 
-  useEffect(() => { api('/prospects').then(setList).catch((e) => setError(e.message)); }, []);
+  useEffect(() => {
+    const refresh = () => api('/prospects').then(setList).catch((e) => setError(e.message));
+    refresh();
+    const timer = setInterval(refresh, 20000);
+    return () => clearInterval(timer);
+  }, []);
   useEffect(() => { api('/settings').then((s) => setSegments(s.settings.segments)).catch(() => {}); }, []);
 
   const create = async (e) => {

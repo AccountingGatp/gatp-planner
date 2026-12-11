@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { api, STATUS_LABEL } from '../lib/api.js';
-import { download } from '../lib/xlsx.js';
 
 const money = (amount, currency = 'USD') => amount ? `${currency} ${Number(amount).toLocaleString()}` : 'Fee pending';
 const date = (value) => value ? new Date(value + 'T12:00:00Z').toLocaleDateString('en-US', { dateStyle: 'medium', timeZone: 'UTC' }) : 'Date pending';
@@ -9,7 +8,7 @@ const planId = (plan) => plan.id || String(plan.version);
 const blankPlan = (deadline) => ({ name: '', scope: '', amount: '', currency: 'USD', deadline: deadline || '', billing: 'monthly' });
 const deliveryLabel = (plan) => plan.billing === 'monthly' ? 'First delivery' : 'Target completion';
 
-export default function Proposal({ p, me, setP, openEstimate, openHandover }) {
+export default function Proposal({ p, setP, openEstimate, openHandover }) {
   const [mail, setMail] = useState(null);
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');
@@ -22,7 +21,6 @@ export default function Proposal({ p, me, setP, openEstimate, openHandover }) {
   const latest = approved[0];
   const [plans, setPlans] = useState(offer?.plans.map(planFields) ||
     [blankPlan(latest?.proposedDeadline || p.deadline)]);
-  const [replyTo, setReplyTo] = useState(offer?.replyTo ?? me.email ?? '');
   const accepted = p.status === 'accepted';
   const selected = offer?.plans.find((plan) => planId(plan) === (offer.selectedPlanId || String(offer.selectedVersion)));
   const showEditor = !accepted && (!offer || editing);
@@ -39,8 +37,10 @@ export default function Proposal({ p, me, setP, openEstimate, openHandover }) {
   const prepare = (event) => {
     event.preventDefault();
     run(async () => {
-      const next = await api(url + '/client-proposal', { method: 'PUT', body: { plans, replyTo, replaceSent: editing } });
+      const next = await api(url + '/client-proposal', { method: 'PUT', body: { plans, replaceSent: editing } });
       setP(next); setEditing(false); setSelection('');
+      const published = await api(url + '/client-proposal/link', { method: 'POST', body: { reference: next.clientProposal.reference } });
+      setP(published.prospect);
       setMail({ kind: 'proposal', ...(await api(url + '/mail/proposal')) });
     });
   };
@@ -48,10 +48,10 @@ export default function Proposal({ p, me, setP, openEstimate, openHandover }) {
     setP(await api(`${url}/client-proposal/${action}`, { method: 'POST', body: { ...body, reference: offer.reference } }));
     setMail(null);
   });
-  const attach = () => run(async () => {
-    const { html } = await api(url + '/client-proposal/attachment');
-    const name = p.name.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase();
-    download(`${name || 'client'}-proposal-${offer.reference}.html`, html, 'text/html;charset=utf-8');
+  const createLink = () => run(async () => {
+    const published = await api(url + '/client-proposal/link', { method: 'POST', body: { reference: offer.reference } });
+    setP(published.prospect);
+    setMail({ kind: 'proposal', ...(await api(url + '/mail/proposal')) });
   });
   const setPlan = (index, patch) => setPlans((items) => items.map((item, i) => i === index ? { ...item, ...patch } : item));
   const recipient = (mail?.kind === 'proposal' ? offer?.contactEmail : p.contact?.email) || '';
@@ -60,6 +60,7 @@ export default function Proposal({ p, me, setP, openEstimate, openHandover }) {
   return (
     <>
       {error && <p className="error" role="alert">{error}</p>}
+      {p.proposalSyncUnavailable && <p className="error" role="status">The client’s confirmation could not be checked. Refresh in a moment.</p>}
       <section className="card proposal-panel">
         <div className="proposal-heading">
           <div><h2>Client proposal</h2><p className="hint">{offer ? `Proposal ${offer.reference}` : 'Set the client’s options after discussing scope and fees.'}</p></div>
@@ -88,11 +89,10 @@ export default function Proposal({ p, me, setP, openEstimate, openHandover }) {
               })}
             </div>
             <div className="proposal-actions">
-              <label>Reply-to email <span className="hint">(for Choose plan buttons)</span><input type="email" value={replyTo} onChange={(event) => setReplyTo(event.target.value)} placeholder="Email that receives the client’s choice" /></label>
               <div className="row">
                 {plans.length < 3 && <button type="button" onClick={() => setPlans((items) => [...items, blankPlan(latest?.proposedDeadline || p.deadline)])}>Add plan</button>}
                 <button className="primary" disabled={busy}>{offer?.sentAt ? 'Prepare revised email' : 'Prepare email'}</button>
-                {editing && <button type="button" onClick={() => { setEditing(false); setPlans(offer.plans.map(planFields)); setReplyTo(offer.replyTo ?? ''); }}>Cancel</button>}
+                {editing && <button type="button" onClick={() => { setEditing(false); setPlans(offer.plans.map(planFields)); }}>Cancel</button>}
               </div>
             </div>
           </form>
@@ -109,10 +109,10 @@ export default function Proposal({ p, me, setP, openEstimate, openHandover }) {
               ))}
             </div>
             <div className="proposal-actions row">
-              <button disabled={busy} onClick={() => showEmail('proposal')}>View email</button>
-              <button disabled={busy} onClick={attach}>Download client proposal</button>
+              {offer.portalExpiresAt ? <button disabled={busy} onClick={() => showEmail('proposal')}>View email and link</button> :
+                !accepted && p.status !== 'lost' && <button className="primary" disabled={busy} onClick={createLink}>Create client link</button>}
               {!accepted && <button disabled={busy} onClick={() => { setEditing(true); setMail(null); }}>{offer.sentAt ? 'Revise proposal' : 'Edit draft'}</button>}
-              {!offer.sentAt && <button className="primary" disabled={busy} onClick={() => transition('sent')}>Mark email sent</button>}
+              {offer.portalExpiresAt && !offer.sentAt && !accepted && p.status !== 'lost' && <button className="primary" disabled={busy} onClick={() => transition('sent')}>Mark email sent</button>}
               {accepted && <button className="primary" onClick={openHandover}>Open team handover</button>}
             </div>
           </>
@@ -127,13 +127,20 @@ export default function Proposal({ p, me, setP, openEstimate, openHandover }) {
           <p><b>{mail.subject}</b></p><pre className="mail">{mail.body}</pre>
           <div className="row">
             <button onClick={() => run(async () => { await navigator.clipboard.writeText(`Subject: ${mail.subject}\n\n${mail.body}`); setNotice('Email copied'); })}>Copy email</button>
+            {mail.link && <button onClick={() => run(async () => { await navigator.clipboard.writeText(mail.link); setNotice('Link copied'); })}>Copy client link</button>}
             <a className="action-link" href={mailto}>Open email draft</a>
             <button onClick={() => { setMail(null); setNotice(''); }}>Close</button>
             {notice && <span role="status">{notice}</span>}
           </div>
         </section>
       )}
-      {offer?.sentAt && p.status === 'proposal_sent' && !editing && (
+      {offer?.portalExpiresAt && !accepted && p.status !== 'lost' && !editing && (
+        <section className="card">
+          <h2>{new Date(offer.portalExpiresAt) <= new Date() ? 'Client link expired' : 'Waiting for the client'}</h2>
+          <p className="hint">The client confirms on their proposal page. Their choice appears here automatically.</p>
+        </section>
+      )}
+      {offer?.sentAt && !offer.portalExpiresAt && p.status === 'proposal_sent' && !editing && (
         <section className="card">
           <h2>Record the client’s choice</h2>
           <p className="hint">After the client replies, select the agreed plan to prepare the team handover.</p>

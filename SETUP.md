@@ -76,6 +76,7 @@ For production, enable the read-only Planner API in the Workflow Vercel project 
 |---|---|
 | `WORKFLOW_API_URL` | Workflow production origin, for example `https://workflow.gatpsolutions.com` |
 | `WORKFLOW_PLANNER_API_KEY` | The secret saved in Workflow |
+| `WORKFLOW_PROPOSAL_API_KEY` | Separate secret configured in both projects for client proposal links |
 | `PLANNER_MONGODB_URI` | Atlas connection string for a user with `readWrite` access to `gatp_planner`. `PLANNER_MONGODB_URL` is also accepted in API mode. |
 | `PLANNER_DB_NAME` | Defaults to `gatp_planner` |
 
@@ -153,7 +154,7 @@ Without these two, everything works except the "Read with AI" button.
 4. **Documents**: drop the GL (Excel/CSV), statements (PDF/CSV/Excel/OFX/QBO) or one ZIP. Check each row, fix account names
    (same name + last 4 digits for every file of an account), tick **Verified**, **Save documents**.
 5. **Internal timeline**: review source coverage, pick the delivery method and check minutes per task. Set team size and daily hours for a planning estimate, or check named staff's availability in Workflow. Save and approve one internal timeline. Revisions can be saved as new versions.
-6. **Client proposal**: after discussing the work, enter each plan's scope, fee, billing frequency and delivery date. All options share the approved internal timeline. Send the prepared email and optionally attach the downloaded proposal. Record the client's choice after they reply.
+6. **Client proposal**: after discussing the work, enter each plan's scope, fee, billing frequency and delivery date. All options share the approved internal timeline. Send the prepared email with its single link. The link accepts one confirmation and expires 14 days after creation. The client's choice appears in Planner automatically.
 7. **Team handover**: build the work plan with the agreed scope from the client's plan and the task hours from the internal timeline. Board Builder is optional for visual SOPs.
 
 Hybrid is only as good as Workflow's tags. Before relying on it, TLs should set **A / YTA / N/A** on every master task and

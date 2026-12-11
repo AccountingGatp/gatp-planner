@@ -1,6 +1,6 @@
 import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BrowserRouter, NavLink, Route, Routes, Navigate } from 'react-router-dom';
+import { BrowserRouter, Route, Routes, Navigate } from 'react-router-dom';
 import './styles.css';
 import { api } from './lib/api.js';
 import Login from './pages/Login.jsx';
@@ -8,6 +8,7 @@ import Prospects from './pages/Prospects.jsx';
 import Prospect from './pages/Prospect.jsx';
 import Catalog from './pages/Catalog.jsx';
 import Settings from './pages/Settings.jsx';
+import Workspace from './components/Workspace.jsx';
 
 function App() {
   const [me, setMe] = useState(undefined);
@@ -17,16 +18,7 @@ function App() {
   const logout = async () => { await api('/auth/logout', { method: 'POST', body: {} }); setMe(null); };
   return (
     <BrowserRouter>
-      <header className="top">
-        <div className="brand"><small>GATP SOLUTIONS</small>Planner</div>
-        <nav>
-          <NavLink to="/prospects">Clients</NavLink>
-          <NavLink to="/catalog">Automation catalog</NavLink>
-          {me.canEditSettings && <NavLink to="/settings">Settings</NavLink>}
-        </nav>
-        <div className="me">{me.name} · {me.role.replace('_', ' ')}{me.canApprove ? ' · approver' : ''}<button className="small" onClick={logout}>Sign out</button></div>
-      </header>
-      <main>
+      <Workspace me={me} signOut={logout}>
         <Routes>
           <Route path="/" element={<Navigate to="/prospects" replace />} />
           <Route path="/prospects" element={<Prospects />} />
@@ -35,7 +27,7 @@ function App() {
           <Route path="/settings" element={me.canEditSettings ? <Settings /> : <Navigate to="/prospects" replace />} />
           <Route path="*" element={<Navigate to="/prospects" replace />} />
         </Routes>
-      </main>
+      </Workspace>
     </BrowserRouter>
   );
 }

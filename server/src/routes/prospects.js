@@ -5,6 +5,7 @@ import { pm, getSettings, PROSPECT_STATUSES } from '../models/planner.js';
 import { computeEstimate, deadlineCheck, applyTimeStandards, timelineModes } from '../../../shared/estimate.js';
 import { documentRequest, proposal, handover, latestEstimate } from '../services/templates.js';
 import { prepareProposal, proposalEmail, proposalAttachment, proposalPlanId, selectedProposalPlan } from '../services/client-proposal.js';
+import { closeProposalLink, proposalLink, publishProposalLink, syncProposalLinks } from '../services/proposal-link.js';
 
 const r = Router();
 const month = /^\d{4}-\d{2}$/, day = /^\d{4}-\d{2}-\d{2}$/;
@@ -59,8 +60,9 @@ function applyFields(p, b) {
 
 r.get('/prospects', ah(async (req, res) => {
   const filter = PROSPECT_STATUSES.includes(req.query.status) ? { status: req.query.status } : {};
-  const list = await pm().Prospect.find(filter).select('name status segment software deadline periodFrom periodTo contact estimates.version estimates.status estimates.results.totals estimates.mode clientProposal.sentAt clientProposal.selectedPlanId clientProposal.selectedVersion clientProposal.plans updatedAt owner')
+  const raw = await pm().Prospect.find(filter).select('name status segment software deadline periodFrom periodTo contact estimates.version estimates.status estimates.results.totals estimates.mode clientProposal.reference clientProposal.portalExpiresAt clientProposal.sentAt clientProposal.selectedAt clientProposal.selectedPlanId clientProposal.selectedVersion clientProposal.plans updatedAt owner')
     .sort({ updatedAt: -1 }).limit(500).lean();
+  const list = await syncProposalLinks(raw).catch(() => raw);
   res.json(list.map((p) => {
     const e = p.estimates?.at(-1);
     const selected = selectedProposalPlan(p.clientProposal);
@@ -80,7 +82,15 @@ r.post('/prospects', ah(async (req, res) => {
   res.status(201).json(p.toObject());
 }));
 
-r.get('/prospects/:id', ah(async (req, res) => res.json((await load(req.params.id)).toObject())));
+r.get('/prospects/:id', ah(async (req, res) => {
+  const p = await load(req.params.id);
+  try {
+    const [updated] = await syncProposalLinks([p]);
+    res.json(updated);
+  } catch {
+    res.json({ ...p.toObject(), proposalSyncUnavailable: true });
+  }
+}));
 
 r.patch('/prospects/:id', ah(async (req, res) => {
   const p = await load(req.params.id);
@@ -91,7 +101,9 @@ r.patch('/prospects/:id', ah(async (req, res) => {
 
 r.delete('/prospects/:id', ah(async (req, res) => {
   if (req.user.role !== 'super_admin') throw new HttpError(403, 'Only Super Admins can delete a prospect');
-  await (await load(req.params.id)).deleteOne();
+  const p = await load(req.params.id);
+  if (!p.clientProposal?.selectedAt) await closeProposalLink(p);
+  await p.deleteOne();
   res.json({ ok: true });
 }));
 
@@ -105,6 +117,7 @@ r.post('/prospects/:id/status', ah(async (req, res) => {
   }
   if (status === 'lost' && !str(reason)) throw new HttpError(400, 'Give the reason the client said no');
   if ((status === 'proposal_sent' || status === 'accepted') && !latestEstimate(p, 'approved')) throw new HttpError(400, 'Approve an estimate first');
+  if (status === 'lost') await closeProposalLink(p);
   p.status = status;
   if (status === 'lost') p.lostReason = str(reason, 500);
   log(p, req.user, `Status → ${status}${status === 'lost' ? ` (${p.lostReason})` : ''}`);
@@ -186,9 +199,23 @@ r.put('/prospects/:id/client-proposal', ah(async (req, res) => {
   if (p.status === 'accepted' || p.clientProposal?.selectedAt) throw new HttpError(409, 'This client has already accepted a proposal');
   if (p.clientProposal?.sentAt && req.body?.replaceSent !== true) throw new HttpError(409, 'Choose to revise the sent proposal first');
   const draft = prepareProposal(p, req.body, req.user);
+  await closeProposalLink(p);
   const result = await updateProposal(p, req.user, { 'clientProposal.sentAt': p.clientProposal?.sentAt ?? null, status: p.status },
     { clientProposal: draft, status: 'approved' }, `Prepared proposal ${draft.reference}`);
   res.json(result);
+}));
+
+r.post('/prospects/:id/client-proposal/link', ah(async (req, res) => {
+  const p = await load(req.params.id);
+  const draft = p.clientProposal;
+  if (!draft || draft.reference !== req.body?.reference || ['accepted', 'lost'].includes(p.status)) {
+    throw new HttpError(409, 'Open the current proposal before preparing its client link');
+  }
+  const published = await publishProposalLink(p);
+  if (published.selectedId) throw new HttpError(409, 'The client has confirmed a plan. Refresh to see their choice.');
+  const updated = draft.portalExpiresAt ? p : await updateProposal(p, req.user, {},
+    { 'clientProposal.portalExpiresAt': new Date(published.expiresAt) }, 'Created client link for proposal ' + draft.reference);
+  res.json({ prospect: updated, link: proposalLink(updated) });
 }));
 
 r.post('/prospects/:id/client-proposal/sent', ah(async (req, res) => {
@@ -204,6 +231,7 @@ r.post('/prospects/:id/client-proposal/sent', ah(async (req, res) => {
 r.post('/prospects/:id/client-proposal/selection', ah(async (req, res) => {
   const p = await load(req.params.id);
   const sent = p.clientProposal;
+  if (sent?.portalExpiresAt) throw new HttpError(409, 'The client confirms this proposal using their link');
   const plan = sent?.plans.find((option) => proposalPlanId(option) === String(req.body?.planId ?? req.body?.version));
   if (!sent?.sentAt || sent.reference !== req.body?.reference || !plan || p.status !== 'proposal_sent') {
     throw new HttpError(409, 'Choose a plan from the current sent proposal');
@@ -223,7 +251,7 @@ r.get('/prospects/:id/mail/:kind', ah(async (req, res) => {
   const p = (await load(req.params.id)).toObject();
   if (req.params.kind === 'document-request') return res.json(documentRequest(p, req.user.name));
   if (req.params.kind === 'proposal') {
-    if (p.clientProposal) return res.json(proposalEmail(p.clientProposal));
+    if (p.clientProposal) return res.json(proposalEmail(p.clientProposal, proposalLink(p)));
     const m = proposal(p, req.user.name);
     if (!m) throw new HttpError(400, 'Approve an estimate before writing the proposal');
     return res.json(m);

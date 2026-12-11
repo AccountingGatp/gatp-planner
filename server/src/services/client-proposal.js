@@ -44,8 +44,13 @@ export function prepareProposal(prospect, input, user) {
     sender: user.email ? user.name : 'GATP Solutions', replyTo, plans };
 }
 
-export function proposalEmail(proposal) {
+export function proposalEmail(proposal, link) {
   const greeting = proposal.contactName.split(/\s+/)[0] || 'there';
+  if (link) return { subject: subject(proposal), link, body: [
+    'Hi ' + greeting + ',', '', 'Please review the bookkeeping options for ' + proposal.clientName + ' and confirm your preferred plan here:', '',
+    link, '', 'The link accepts one confirmation and is valid through ' + date(new Date(proposal.portalExpiresAt).toISOString().slice(0, 10)) + ' (UTC).',
+    '', 'Please reply if you have any questions.', '', 'Best regards,', proposal.sender,
+  ].join('\n') };
   const lines = [`Hi ${greeting},`, '', `Here are our bookkeeping plans for ${proposal.clientName}.`, ''];
   for (const plan of proposal.plans) {
     lines.push(plan.name, plan.scope, ...(plan.period ? [`Period: ${plan.period}`] : []),
