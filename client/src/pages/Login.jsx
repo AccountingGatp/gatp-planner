@@ -49,7 +49,7 @@ export default function Login({ onSignedIn }) {
   return (
     <div className="center">
       <div className="card login">
-        <h1>GATP Planner</h1>
+        <div className="login-brand"><img src="/favicon.svg" alt="" width="38" height="38" /><h1>GATP Planner</h1></div>
         {config?.googleClientId && <div ref={button} style={{ margin: '16px 0' }} />}
         {config && !config.googleClientId && !config.devLogin && !config.testLogin && <p className="error">Sign-in is not configured.</p>}
         {config?.testLogin && (

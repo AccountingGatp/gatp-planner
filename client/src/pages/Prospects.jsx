@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { MagnifyingGlassIcon, PlusIcon } from '@heroicons/react/24/outline';
 import { api, STATUS_LABEL, hours } from '../lib/api.js';
 
 const statusBadge = (s) => ({ accepted: 'b-good', lost: 'b-bad', approved: 'b-good', proposal_sent: 'b-warn' }[s] || 'b-plain');
@@ -51,8 +52,9 @@ export default function Prospects() {
     <>
       <div className="dashboard-heading">
         <div><h1>Client dashboard</h1><p>Workloads, proposals and client decisions</p></div>
-        <button className={adding ? '' : 'primary'} type="button" aria-expanded={adding} onClick={() => setAdding(!adding)}>
-          {adding ? 'Close form' : '+ New client'}
+        <button className={adding ? '' : 'primary icon-action'} type="button" aria-expanded={adding} onClick={() => setAdding(!adding)}>
+          {!adding && <PlusIcon className="ui-icon" aria-hidden="true" />}
+          {adding ? 'Close form' : 'New client'}
         </button>
       </div>
       {error && <p className="error">{error}</p>}
@@ -91,7 +93,7 @@ export default function Prospects() {
       <section className="card client-table" aria-labelledby="client-table-heading">
         <div className="client-table-toolbar">
           <h2 id="client-table-heading">Clients</h2>
-          <div className="client-filters"><input type="search" aria-label="Search clients" placeholder="Search clients" value={query} onChange={(e) => setQuery(e.target.value)}/>
+          <div className="client-filters"><div className="client-search"><MagnifyingGlassIcon className="ui-icon" aria-hidden="true" /><input type="search" aria-label="Search clients" placeholder="Search clients" value={query} onChange={(e) => setQuery(e.target.value)}/></div>
           <select aria-label="Filter by status" value={filter} onChange={(e) => setFilter(e.target.value)}>
             <option value="">All statuses</option>{Object.entries(STATUS_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select></div>

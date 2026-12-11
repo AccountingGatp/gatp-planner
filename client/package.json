@@ -9,6 +9,8 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@fontsource-variable/inter": "5.2.8",
+    "@heroicons/react": "2.2.0",
     "jszip": "^3.10.1",
     "pdfjs-dist": "^4.10.38",
     "react": "^19.1.0",

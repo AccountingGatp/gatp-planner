@@ -1,6 +1,7 @@
 import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Route, Routes, Navigate } from 'react-router-dom';
+import '@fontsource-variable/inter';
 import './styles.css';
 import { api } from './lib/api.js';
 import Login from './pages/Login.jsx';
