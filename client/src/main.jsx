@@ -22,7 +22,6 @@ function App() {
         <nav>
           <NavLink to="/prospects">Prospects</NavLink>
           <NavLink to="/catalog">Automation catalog</NavLink>
-          <a href="/board.html" target="_blank" rel="noopener">OS Board ↗</a>
           {me.canEditSettings && <NavLink to="/settings">Settings</NavLink>}
         </nav>
         <div className="me">{me.name} · {me.role.replace('_', ' ')}{me.canApprove ? ' · approver' : ''}<button className="small" onClick={logout}>Sign out</button></div>

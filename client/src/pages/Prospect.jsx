@@ -7,7 +7,7 @@ import Proposal from '../components/Proposal.jsx';
 import Handover from '../components/Handover.jsx';
 
 const PIPE = ['enquiry', 'meeting', 'documents', 'estimating', 'review', 'approved', 'proposal_sent', 'accepted'];
-const TABS = [['setup', '1. Setup'], ['documents', '2. Documents'], ['estimate', '3. Estimate'], ['proposal', '4. Proposal'], ['handover', '5. Handover'], ['activity', 'Activity']];
+const TABS = [['setup', 'Setup'], ['documents', 'Documents'], ['estimate', 'Estimate'], ['proposal', 'Client proposal'], ['handover', 'Team handover'], ['activity', 'Activity']];
 
 export default function Prospect({ me }) {
   const { id } = useParams();
@@ -42,7 +42,7 @@ export default function Prospect({ me }) {
       {tab === 'setup' && <Setup p={p} settings={settings} save={save} />}
       {tab === 'documents' && <Documents p={p} save={save} />}
       {tab === 'estimate' && <Estimate p={p} settings={settings} me={me} save={save} setP={setP} />}
-      {tab === 'proposal' && <Proposal p={p} me={me} setP={setP} />}
+      {tab === 'proposal' && <Proposal p={p} me={me} setP={setP} openEstimate={() => setTab('estimate')} openHandover={() => setTab('handover')} />}
       {tab === 'handover' && <Handover p={p} />}
       {tab === 'activity' && (
         <div className="card"><h2>Activity</h2>

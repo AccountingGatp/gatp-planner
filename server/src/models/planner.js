@@ -74,9 +74,18 @@ const prospectSchema = new Schema({
   documents: [documentSchema],
   meetingNotes: String,
   estimates: [estimateSchema],
+  clientProposal: {
+    type: new Schema({
+      reference: String, clientName: String, contactName: String, contactEmail: String, sender: String, replyTo: String,
+      plans: [new Schema({ version: Number, name: String, scope: String, amount: Number, currency: String,
+        billing: { type: String, enum: ['once', 'monthly'], default: 'once' }, deadline: String, period: String }, { _id: false })],
+      sentAt: Date, selectedVersion: Number, selectedAt: Date, selectedBy: String,
+    }, { _id: false }),
+    default: undefined,
+  },
   activity: [{ at: { type: Date, default: Date.now }, by: String, action: String, _id: false }],
   handoverAt: Date,
-}, ts);
+}, { ...ts, optimisticConcurrency: true });
 prospectSchema.index({ status: 1, updatedAt: -1 });
 
 export function pm() {

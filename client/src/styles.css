@@ -67,4 +67,17 @@ pre.mail{white-space:pre-wrap;background:var(--ground);border:1px solid var(--li
 .links a{margin-right:8px;white-space:nowrap}
 .center{display:grid;place-items:center;min-height:80vh}
 .login{max-width:380px;width:100%}
+.proposal-panel{padding:clamp(16px,3vw,30px)}
+.proposal-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:20px}
+.proposal-heading h2{margin-bottom:4px;font-size:22px}.proposal-heading p{margin:0}
+.proposal-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(245px,100%),1fr));gap:12px}
+.proposal-option{background:var(--ground);border:1px solid var(--line);border-radius:8px;padding:16px;min-width:0;overflow-wrap:anywhere}
+.proposal-option.selected{border-color:var(--good);background:var(--good-wash)}
+.proposal-option h3{margin:0 0 8px;color:var(--ink);font-size:16px;letter-spacing:0;text-transform:none}
+.proposal-option label + label{margin-top:10px}.proposal-option input,.proposal-option select,.proposal-option textarea{margin-top:4px}
+.proposal-price{font-size:25px;font-variant-numeric:tabular-nums}.proposal-scope{white-space:pre-line}
+.proposal-actions{margin-top:16px;display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap}.proposal-actions label{margin:0;flex:0 1 305px}
+.proposal-actions label input,.proposal-actions label select{margin-top:4px}
+.proposal-empty{border-top:1px solid var(--line);padding-top:10px}
+.action-link{font-weight:600;padding:8px 0}
 @media print{header.top,.tabs,button,.noprint{display:none!important} body{background:#fff} .card{border:0;padding:0}}

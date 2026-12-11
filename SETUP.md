@@ -149,14 +149,13 @@ Without these two, everything works except the "Read with AI" button.
 
 1. **Prospects → New prospect** when the enquiry email arrives.
 2. **Setup** during the meeting: segment, software, period, deadline, payroll, assets, loans, portals.
-3. **Proposal → Write document request**, send it. Mark "Documents requested".
+3. **Client proposal → Other client actions → Draft document request**. Send it and mark the documents requested.
 4. **Documents**: drop the GL (Excel/CSV), statements (PDF/CSV/Excel/OFX/QBO) or one ZIP. Check each row, fix account names
    (same name + last 4 digits for every file of an account), tick **Verified**, **Save documents**.
 5. **Estimate**: check coverage, untick non-bank accounts, click **Look up automation in Workflow**, choose the team, **Check capacity**,
    change any Hybrid row with a reason, **Save as version**. Ma'am marks it reviewed; Nikhar sir sets price and date and **Approves**.
-6. **Proposal → Write proposal**, send it, mark "Proposal sent". When the client says yes, **Client accepted**; if no, mark lost with the reason,
-   or change the scope and save a new version.
-7. **Handover**: create the pack, give the notes to the TL, import the OS settings file into the OS Board.
+6. **Client proposal**: name each option and link it to an approved estimate. Prepare and send the email. You can attach the downloaded proposal, and a reply-to address adds buttons that open a confirmation email. Mark the proposal sent and record the client's choice when they reply.
+7. **Team handover**: build the work plan from the accepted option and give it to the team lead. Board Builder is optional for teams that want a visual SOP board.
 
 Hybrid is only as good as Workflow's tags. Before relying on it, TLs should set **A / YTA / N/A** on every master task and
 add each automation app on Workflow's Automations page. The **Automation catalog** page shows how far each segment is.

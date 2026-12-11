@@ -73,7 +73,9 @@ const boardSegment = (s) => (['healthcare', 'ecommerce', 'realestate', 'cleanup'
 
 /** Handover pack: everything the TL needs to set the client up in Workflow, plus OS settings the Board Builder can import. */
 export function handover(p) {
-  const est = latestEstimate(p, 'approved') || latestEstimate(p);
+  const selected = p.clientProposal?.plans.find((plan) => plan.version === p.clientProposal.selectedVersion);
+  const est = selected ? p.estimates.find((estimate) => estimate.version === selected.version) : latestEstimate(p, 'approved') || latestEstimate(p);
+  const period = [est?.months?.[0] || p.periodFrom, est?.months?.at(-1) || p.periodTo];
   const rows = (est?.results?.rows || []).filter((r) => r.units > 0);
   const groups = [...new Set(rows.map((r) => r.group))];
   const lib = groups.map((g) => ({
@@ -86,18 +88,18 @@ export function handover(p) {
   const md = [
     `# Handover: ${p.name}`,
     '',
-    `- Segment: ${p.segment || '-'}`, `- Software: ${p.software || '-'}`, `- Period: ${p.periodFrom || '?'} to ${p.periodTo || '?'}`,
+    `- Segment: ${p.segment || '-'}`, `- Software: ${p.software || '-'}`, `- Period: ${period[0] || '?'} to ${period[1] || '?'}`,
     `- Contact: ${[p.contact?.name, p.contact?.email].filter(Boolean).join(', ') || '-'}`,
-    `- Deadline agreed: ${est?.proposedDeadline || p.deadline || '-'}`,
+    ...(selected ? [`- Accepted plan: ${selected.name} (${p.clientProposal.reference})`,
+      `- Fee: ${selected.currency} ${selected.amount.toLocaleString('en-US')}${selected.billing === 'monthly' ? ' / month' : ''}`, `- Scope: ${selected.scope.replace(/\s*\n\s*/g, ' / ')}`] : []),
+    `- ${selected?.billing === 'monthly' ? 'First delivery' : 'Deadline agreed'}: ${selected?.deadline || est?.proposedDeadline || p.deadline || '-'}`,
     '',
     '## Accounts',
     ...((est?.counts?.accounts || []).map((a) => `- ${a.account} (${a.type === 'cc' ? 'card' : 'bank'}; count basis: ${a.basis})`)),
     '',
     '## Tasks to set up in Workflow',
     ...tasks.map((t) => `- ${t.task}: ${t.tier === 'automation' ? 'automated' : 'manual'}${t.app ? ` – app: ${t.app.name} ${t.app.url}` : ''}${t.sop?.length ? ` – SOP: ${t.sop.map((s) => s.url).join(', ')}` : ''}`),
-    '',
-    'Import the attached OS settings file into the Board Builder (SOP settings → Import settings) to draw this client\'s board.',
   ].join('\n');
-  return { client: { name: p.name, segment: p.segment, software: p.software, contact: p.contact, period: [p.periodFrom, p.periodTo] },
+  return { client: { name: p.name, segment: p.segment, software: p.software, contact: p.contact, period },
     estimateVersion: est?.version || null, tasks, boardSettings, markdown: md };
 }

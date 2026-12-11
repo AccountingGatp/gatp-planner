@@ -1,60 +1,163 @@
 import { useState } from 'react';
 import { api, STATUS_LABEL } from '../lib/api.js';
+import { download } from '../lib/xlsx.js';
 
-const STEPS = [
-  ['meeting', 'Meeting held'],
-  ['documents', 'Documents requested'],
-  ['proposal_sent', 'Proposal sent'],
-  ['accepted', 'Client accepted'],
-];
+const money = (amount, currency = 'USD') => amount ? `${currency} ${Number(amount).toLocaleString()}` : 'Fee pending';
+const date = (value) => value ? new Date(value + 'T12:00:00Z').toLocaleDateString('en-US', { dateStyle: 'medium', timeZone: 'UTC' }) : 'Date pending';
+const planFields = ({ version, name, scope, billing }) => ({ version, name, scope, billing: billing || 'once' });
+const deliveryLabel = (plan) => plan.billing === 'monthly' ? 'First delivery' : 'Target completion';
 
-export default function Proposal({ p, setP }) {
+export default function Proposal({ p, me, setP, openEstimate, openHandover }) {
   const [mail, setMail] = useState(null);
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');
-  const [copied, setCopied] = useState(false);
-  const approved = [...p.estimates].reverse().find((e) => e.status === 'approved');
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [editing, setEditing] = useState(false);
+  const [selection, setSelection] = useState('');
+  const offer = p.clientProposal;
+  const approved = p.estimates.filter((e) => e.status === 'approved').reverse();
+  const latest = approved[0];
+  const [plans, setPlans] = useState(offer?.plans.map(planFields) ||
+    [{ version: latest?.version || '', name: 'Bookkeeping plan', scope: '', billing: 'once' }]);
+  const [replyTo, setReplyTo] = useState(offer?.replyTo ?? me.email ?? '');
+  const accepted = p.status === 'accepted';
+  const selected = offer?.plans.find((plan) => plan.version === offer.selectedVersion);
+  const showEditor = !accepted && (!offer || editing);
+  const url = `/prospects/${p._id}`;
 
-  const load = async (kind) => {
-    setError(''); setCopied(false);
-    try { setMail({ kind, ...(await api(`/prospects/${p._id}/mail/${kind}`)) }); } catch (e) { setError(e.message); }
+  const run = async (action) => {
+    setBusy(true); setError(''); setNotice('');
+    try { await action(); } catch (error) { setError(error.message); } finally { setBusy(false); }
   };
-  const status = async (s, extra = {}) => {
-    setError('');
-    try { setP(await api(`/prospects/${p._id}/status`, { method: 'POST', body: { status: s, ...extra } })); } catch (e) { setError(e.message); }
+  const showEmail = (kind) => run(async () => setMail({ kind, ...(await api(`${url}/mail/${kind}`)) }));
+  const setStatus = (status) => run(async () => {
+    setP(await api(url + '/status', { method: 'POST', body: { status, reason } }));
+  });
+  const prepare = (event) => {
+    event.preventDefault();
+    run(async () => {
+      const next = await api(url + '/client-proposal', { method: 'PUT', body: { plans, replyTo, replaceSent: editing } });
+      setP(next); setEditing(false); setSelection('');
+      setMail({ kind: 'proposal', ...(await api(url + '/mail/proposal')) });
+    });
   };
-  const copy = async () => { await navigator.clipboard.writeText(`Subject: ${mail.subject}\n\n${mail.body}`); setCopied(true); };
-  const mailto = mail ? `mailto:${encodeURIComponent(p.contact?.email || '')}?subject=${encodeURIComponent(mail.subject)}&body=${encodeURIComponent(mail.body)}` : '';
+  const transition = (action, body = {}) => run(async () => {
+    setP(await api(`${url}/client-proposal/${action}`, { method: 'POST', body: { ...body, reference: offer.reference } }));
+    setMail(null);
+  });
+  const attach = () => run(async () => {
+    const { html } = await api(url + '/client-proposal/attachment');
+    const name = p.name.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase();
+    download(`${name || 'client'}-proposal-${offer.reference}.html`, html, 'text/html;charset=utf-8');
+  });
+  const setPlan = (index, patch) => setPlans((items) => items.map((item, i) => i === index ? { ...item, ...patch } : item));
+  const available = approved.find((estimate) => !plans.some((plan) => Number(plan.version) === estimate.version));
+  const recipient = (mail?.kind === 'proposal' ? offer?.contactEmail : p.contact?.email) || '';
+  const mailto = mail ? `mailto:${encodeURIComponent(recipient)}?subject=${encodeURIComponent(mail.subject)}&body=${encodeURIComponent(mail.body)}` : '';
 
   return (
     <>
-      {error && <p className="error">{error}</p>}
-      <div className="card">
-        <h2>Client emails</h2>
-        <p className="hint">These go to the client, so they never show internal hours or tiers. Copy into Gmail (or the Workflow mail thread) and send; staff emails still go through TL review as in Workflow.</p>
-        <div className="row">
-          <button onClick={() => load('document-request')}>Write document request</button>
-          <button onClick={() => load('proposal')} disabled={!approved} title={approved ? '' : 'Approve an estimate first'}>Write proposal (from v{approved?.version ?? '–'})</button>
+      {error && <p className="error" role="alert">{error}</p>}
+      <section className="card proposal-panel">
+        <div className="proposal-heading">
+          <div><h2>Client proposal</h2><p className="hint">{offer ? `Proposal ${offer.reference}` : 'Turn approved estimates into options the client can choose.'}</p></div>
+          <span className={'badge ' + (accepted ? 'b-good' : 'b-plain')}>{STATUS_LABEL[p.status]}</span>
         </div>
-        {mail && (
+        {showEditor && (approved.length ? (
+          <form onSubmit={prepare}>
+            <div className="proposal-grid">
+              {plans.map((plan, i) => {
+                const estimate = approved.find((option) => option.version === Number(plan.version));
+                return (
+                  <div className="proposal-option" key={i}>
+                    <label>Plan name<input required maxLength={80} value={plan.name} onChange={(event) => setPlan(i, { name: event.target.value })} /></label>
+                    <label>Approved estimate<select required value={plan.version} onChange={(event) => setPlan(i, { version: Number(event.target.value) })}>
+                      <option value="">Choose…</option>
+                      {approved.map((option) => <option key={option.version} value={option.version} disabled={plans.some((item, j) => j !== i && Number(item.version) === option.version)}>
+                        v{option.version} · {money(option.price?.amount, option.price?.currency)}
+                      </option>)}
+                    </select></label>
+                    <label>Billing<select value={plan.billing} onChange={(event) => setPlan(i, { billing: event.target.value })}>
+                      <option value="once">One-time fee</option><option value="monthly">Monthly fee</option>
+                    </select></label>
+                    <label>What’s included<textarea required maxLength={800} value={plan.scope} onChange={(event) => setPlan(i, { scope: event.target.value })} placeholder="Example: Catch-up bookkeeping and bank reconciliations" /></label>
+                    <p className="hint">{deliveryLabel(plan)} {date(estimate?.proposedDeadline || p.deadline)}</p>
+                    {plans.length > 1 && <button type="button" className="small" onClick={() => setPlans((items) => items.filter((_, j) => j !== i))}>Remove option</button>}
+                  </div>
+                );
+              })}
+            </div>
+            <div className="proposal-actions">
+              <label>Reply-to email <span className="hint">(for Choose plan buttons)</span><input type="email" value={replyTo} onChange={(event) => setReplyTo(event.target.value)} placeholder="Email that receives the client’s choice" /></label>
+              <div className="row">
+                {plans.length < 3 && available && <button type="button" onClick={() => setPlans((items) => [...items, { version: available.version, name: '', scope: '', billing: 'once' }])}>Add plan</button>}
+                <button className="primary" disabled={busy}>{offer?.sentAt ? 'Prepare revised email' : 'Prepare email'}</button>
+                {editing && <button type="button" onClick={() => { setEditing(false); setPlans(offer.plans.map(planFields)); setReplyTo(offer.replyTo ?? ''); }}>Cancel</button>}
+              </div>
+            </div>
+          </form>
+        ) : <div className="proposal-empty"><p>Approve an estimate with a fee and a completion date first.</p><button className="primary" onClick={openEstimate}>Open estimate</button></div>)}
+        {offer && !showEditor && (
           <>
-            <h3>Subject</h3><p><b>{mail.subject}</b></p>
-            <h3>Body</h3><pre className="mail">{mail.body}</pre>
-            <div className="row"><button onClick={copy}>{copied ? 'Copied' : 'Copy'}</button><a href={mailto}><button type="button">Open in mail app</button></a></div>
+            <div className="proposal-grid">
+              {offer.plans.map((plan) => (
+                <article className={'proposal-option' + (selected?.version === plan.version ? ' selected' : '')} key={plan.version}>
+                  <h3>{plan.name}</h3><strong className="proposal-price">{money(plan.amount, plan.currency)}</strong>{plan.billing === 'monthly' && <span> / month</span>}
+                  <p className="proposal-scope">{plan.scope}</p><p className="hint">{deliveryLabel(plan)} {date(plan.deadline)}</p>
+                  {selected?.version === plan.version && <span className="badge b-good">Client selected</span>}
+                </article>
+              ))}
+            </div>
+            <div className="proposal-actions row">
+              <button disabled={busy} onClick={() => showEmail('proposal')}>View email</button>
+              <button disabled={busy} onClick={attach}>Download client proposal</button>
+              {!accepted && <button disabled={busy} onClick={() => { setEditing(true); setMail(null); }}>{offer.sentAt ? 'Revise proposal' : 'Edit draft'}</button>}
+              {!offer.sentAt && <button className="primary" disabled={busy} onClick={() => transition('sent')}>Mark email sent</button>}
+              {accepted && <button className="primary" onClick={openHandover}>Open team handover</button>}
+            </div>
           </>
         )}
-      </div>
-      <div className="card">
-        <h2>Where this client stands</h2>
-        <p>Current status: <b>{STATUS_LABEL[p.status]}</b>{p.status === 'lost' && ` (${p.lostReason})`}</p>
-        <div className="row">
-          {STEPS.map(([s, label]) => <button key={s} onClick={() => status(s)} disabled={p.status === s || ((s === 'proposal_sent' || s === 'accepted') && !approved)}>{label}</button>)}
+        {!offer && p.status === 'proposal_sent' && approved.length > 0 &&
+          <button disabled={busy} onClick={() => setStatus('accepted')}>Record acceptance of previous proposal</button>}
+        {!offer && accepted && <button className="primary" onClick={openHandover}>Open team handover</button>}
+      </section>
+      {mail && (
+        <section className="card">
+          <h2>{mail.kind === 'proposal' ? 'Proposal email' : 'Document request'}</h2>
+          <p><b>{mail.subject}</b></p><pre className="mail">{mail.body}</pre>
+          <div className="row">
+            <button onClick={() => run(async () => { await navigator.clipboard.writeText(`Subject: ${mail.subject}\n\n${mail.body}`); setNotice('Email copied'); })}>Copy email</button>
+            <a className="action-link" href={mailto}>Open email draft</a>
+            <button onClick={() => { setMail(null); setNotice(''); }}>Close</button>
+            {notice && <span role="status">{notice}</span>}
+          </div>
+        </section>
+      )}
+      {offer?.sentAt && p.status === 'proposal_sent' && !editing && (
+        <section className="card">
+          <h2>Record the client’s choice</h2>
+          <p className="hint">After the client replies, select the agreed plan to prepare the team handover.</p>
+          <form className="proposal-actions row" onSubmit={(event) => { event.preventDefault(); transition('selection', { version: Number(selection) }); }}>
+            <label>Accepted plan<select required value={selection} onChange={(event) => setSelection(event.target.value)}>
+              <option value="">Choose…</option>{offer.plans.map((plan) => <option key={plan.version} value={plan.version}>{plan.name}</option>)}
+            </select></label>
+            <button className="primary" disabled={busy || !selection}>Record acceptance</button>
+          </form>
+        </section>
+      )}
+      {!accepted && <details className="card">
+        <summary>Other client actions</summary>
+        <div className="row proposal-actions">
+          <button onClick={() => showEmail('document-request')} disabled={busy}>Draft document request</button>
+          {p.status === 'enquiry' && <button disabled={busy} onClick={() => setStatus('meeting')}>Mark meeting held</button>}
+          {['enquiry', 'meeting'].includes(p.status) && <button disabled={busy} onClick={() => setStatus('documents')}>Mark documents requested</button>}
         </div>
-        <h3>Client said no</h3>
-        <p className="hint">To revise instead, change the scope or dates and save a new estimate version; it goes through review and approval again.</p>
-        <div className="row"><input style={{ flex: 1 }} placeholder="Reason: price, timing, went elsewhere…" value={reason} onChange={(e) => setReason(e.target.value)} />
-          <button onClick={() => status('lost', { reason })} disabled={!reason.trim()}>Mark as lost</button></div>
-      </div>
+        {p.status !== 'lost' && <div className="row proposal-actions">
+          <label>Reason client declined<input value={reason} onChange={(e) => setReason(e.target.value)} /></label>
+          <button disabled={!reason.trim() || busy} onClick={() => setStatus('lost')}>Record declined</button>
+        </div>}
+      </details>}
     </>
   );
 }

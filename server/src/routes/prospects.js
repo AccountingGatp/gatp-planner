@@ -4,6 +4,7 @@ import { ah, HttpError } from '../auth.js';
 import { pm, getSettings, PROSPECT_STATUSES } from '../models/planner.js';
 import { computeEstimate, deadlineCheck } from '../../../shared/estimate.js';
 import { documentRequest, proposal, handover, latestEstimate } from '../services/templates.js';
+import { prepareProposal, proposalEmail, proposalAttachment } from '../services/client-proposal.js';
 
 const r = Router();
 const month = /^\d{4}-\d{2}$/, day = /^\d{4}-\d{2}-\d{2}$/;
@@ -97,6 +98,9 @@ r.post('/prospects/:id/status', ah(async (req, res) => {
   const p = await load(req.params.id);
   const { status, reason } = req.body || {};
   if (!manualStatuses.includes(status)) throw new HttpError(400, 'Unknown status (estimates are approved from the estimate)');
+  if (p.clientProposal?.selectedAt || (p.clientProposal && ['proposal_sent', 'accepted'].includes(status))) {
+    throw new HttpError(409, 'Manage this client’s proposal in the Client proposal tab');
+  }
   if (status === 'lost' && !str(reason)) throw new HttpError(400, 'Give the reason the client said no');
   if ((status === 'proposal_sent' || status === 'accepted') && !latestEstimate(p, 'approved')) throw new HttpError(400, 'Approve an estimate first');
   p.status = status;
@@ -133,6 +137,9 @@ r.patch('/prospects/:id/estimates/:version', ah(async (req, res) => {
   const p = await load(req.params.id);
   const e = p.estimates.find((x) => x.version === Number(req.params.version));
   if (!e) throw new HttpError(404, 'Estimate version not found');
+  if (p.clientProposal?.plans.some((plan) => plan.version === e.version)) {
+    throw new HttpError(409, 'This estimate is attached to a client proposal. Save a new estimate version to revise it.');
+  }
   const { action, price, proposedDeadline, note } = req.body || {};
   if (note !== undefined) e.note = str(note, 2000);
   if (price !== undefined || proposedDeadline !== undefined) {
@@ -142,12 +149,14 @@ r.patch('/prospects/:id/estimates/:version', ah(async (req, res) => {
   }
   if (action === 'review') {
     e.status = 'reviewed'; e.reviewedBy = req.user.name; e.reviewedAt = new Date();
-    p.status = 'review'; log(p, req.user, `Reviewed estimate v${e.version}`);
+    if (!p.clientProposal?.sentAt) p.status = 'review';
+    log(p, req.user, `Reviewed estimate v${e.version}`);
   } else if (action === 'approve') {
     if (!req.user.canApprove) throw new HttpError(403, 'Only approvers can approve an estimate');
     if (!e.price?.amount) throw new HttpError(400, 'Set the price before approving');
     e.status = 'approved'; e.approvedBy = req.user.name; e.approvedAt = new Date();
-    p.status = 'approved'; log(p, req.user, `Approved estimate v${e.version}`);
+    if (!p.clientProposal?.sentAt) p.status = 'approved';
+    log(p, req.user, `Approved estimate v${e.version}`);
   } else if (action === 'reopen') {
     if (!req.user.canApprove) throw new HttpError(403, 'Only approvers can reopen an approved estimate');
     e.status = 'draft'; log(p, req.user, `Reopened estimate v${e.version}`);
@@ -157,10 +166,57 @@ r.patch('/prospects/:id/estimates/:version', ah(async (req, res) => {
   res.json(p.toObject());
 }));
 
+async function updateProposal(p, user, guard, set, action) {
+  const updated = await pm().Prospect.findOneAndUpdate({ _id: p._id, __v: p.__v ?? null,
+    'clientProposal.reference': p.clientProposal?.reference ?? null, 'clientProposal.selectedAt': null, ...guard,
+  }, { $set: set, $inc: { __v: 1 }, $push: { activity: { $each: [{ by: user.name, action }], $slice: -300 } } }, { new: true, runValidators: true });
+  if (!updated) throw new HttpError(409, 'This proposal changed. Refresh and try again.');
+  return updated;
+}
+
+r.put('/prospects/:id/client-proposal', ah(async (req, res) => {
+  const p = await load(req.params.id);
+  if (p.status === 'accepted' || p.clientProposal?.selectedAt) throw new HttpError(409, 'This client has already accepted a proposal');
+  if (p.clientProposal?.sentAt && req.body?.replaceSent !== true) throw new HttpError(409, 'Choose to revise the sent proposal first');
+  const draft = prepareProposal(p, req.body, req.user);
+  const result = await updateProposal(p, req.user, { 'clientProposal.sentAt': p.clientProposal?.sentAt ?? null, status: p.status },
+    { clientProposal: draft, status: 'approved' }, `Prepared proposal ${draft.reference}`);
+  res.json(result);
+}));
+
+r.post('/prospects/:id/client-proposal/sent', ah(async (req, res) => {
+  const p = await load(req.params.id);
+  const draft = p.clientProposal;
+  if (!draft || draft.reference !== req.body?.reference || draft.sentAt || p.status === 'accepted') {
+    throw new HttpError(409, 'Open the current proposal draft before marking it sent');
+  }
+  res.json(await updateProposal(p, req.user, { 'clientProposal.sentAt': null, status: p.status },
+    { 'clientProposal.sentAt': new Date(), status: 'proposal_sent' }, `Sent proposal ${draft.reference}`));
+}));
+
+r.post('/prospects/:id/client-proposal/selection', ah(async (req, res) => {
+  const p = await load(req.params.id);
+  const sent = p.clientProposal;
+  const plan = sent?.plans.find((option) => option.version === Number(req.body?.version));
+  if (!sent?.sentAt || sent.reference !== req.body?.reference || !plan || p.status !== 'proposal_sent') {
+    throw new HttpError(409, 'Choose a plan from the current sent proposal');
+  }
+  res.json(await updateProposal(p, req.user, { 'clientProposal.sentAt': sent.sentAt, status: 'proposal_sent' },
+    { 'clientProposal.selectedVersion': plan.version, 'clientProposal.selectedAt': new Date(), 'clientProposal.selectedBy': req.user.name, status: 'accepted' },
+    `Client selected ${plan.name} (${sent.reference})`));
+}));
+
+r.get('/prospects/:id/client-proposal/attachment', ah(async (req, res) => {
+  const p = await load(req.params.id);
+  if (!p.clientProposal) throw new HttpError(404, 'Prepare a proposal first');
+  res.json({ html: proposalAttachment(p.clientProposal) });
+}));
+
 r.get('/prospects/:id/mail/:kind', ah(async (req, res) => {
   const p = (await load(req.params.id)).toObject();
   if (req.params.kind === 'document-request') return res.json(documentRequest(p, req.user.name));
   if (req.params.kind === 'proposal') {
+    if (p.clientProposal) return res.json(proposalEmail(p.clientProposal));
     const m = proposal(p, req.user.name);
     if (!m) throw new HttpError(400, 'Approve an estimate before writing the proposal');
     return res.json(m);
