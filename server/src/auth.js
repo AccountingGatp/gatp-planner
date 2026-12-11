@@ -3,7 +3,7 @@
 import { Router } from 'express';
 import jwt from 'jsonwebtoken';
 import { OAuth2Client } from 'google-auth-library';
-import { wf } from './models/workflow.js';
+import { getWorkflowUser } from './services/workflow-data.js';
 
 const COOKIE = 'planner_session';
 const google = new OAuth2Client();
@@ -32,8 +32,7 @@ export function profile(user) {
 }
 
 async function findUser(filter) {
-  const { User } = wf();
-  const user = await User.findOne({ ...filter, deletedAt: null }).lean();
+  const user = await getWorkflowUser(filter);
   if (!user || user.active === false) throw new HttpError(403, 'No active Workflow account for this email');
   if (!allowedRoles().includes(String(user.role).toLowerCase())) throw new HttpError(403, 'Your Workflow role does not have access to GATP Planner');
   return user;
@@ -58,7 +57,10 @@ export const requireAuth = ah(async (req, _res, next) => {
   if (!token) throw new HttpError(401, 'Sign in required');
   let payload;
   try { payload = jwt.verify(token, secret()); } catch { throw new HttpError(401, 'Session expired, sign in again'); }
-  const user = await findUser({ _id: payload.uid }).catch(() => { throw new HttpError(401, 'Your access has changed, sign in again'); });
+  const user = await findUser({ _id: payload.uid }).catch((error) => {
+    if (error.status === 403) throw new HttpError(401, 'Your access has changed, sign in again');
+    throw error;
+  });
   req.user = profile(user);
   next();
 });

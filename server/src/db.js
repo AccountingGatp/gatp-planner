@@ -27,6 +27,16 @@ export function connect() {
 
 async function doConnect() {
   if (conns.planner) return conns;
+  if (process.env.WORKFLOW_API_URL || process.env.WORKFLOW_PLANNER_API_KEY) {
+    const uri = env('PLANNER_MONGODB_URI', env('PLANNER_MONGODB_URL'));
+    if (!uri) throw new Error('PLANNER_MONGODB_URI is required when using the Workflow API');
+    const name = env('PLANNER_DB_NAME', 'gatp_planner');
+    if (name === env('WORKFLOW_DB_NAME') || name === env('DAILY_WORK_DB_NAME', 'workflow_daily_work')) {
+      throw new Error('PLANNER_DB_NAME must be a separate database from Workflow and Daily Work');
+    }
+    conns.planner = await open(uri, name);
+    return conns;
+  }
   let workflowUri = env('WORKFLOW_MONGODB_URI');
   let plannerUri = env('PLANNER_MONGODB_URI', workflowUri);
   let dailyUri = env('DAILY_WORK_MONGODB_URI', workflowUri);

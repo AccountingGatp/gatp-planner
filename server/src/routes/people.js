@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { ah, HttpError, allowedRoles } from '../auth.js';
-import { wf } from '../models/workflow.js';
+import { getWorkflowPeople, getWorkflowCapacity } from '../services/workflow-data.js';
 import { getSettings } from '../models/planner.js';
 import { capacity } from '../../../shared/estimate.js';
 
@@ -9,8 +9,7 @@ const isId = (s) => /^[0-9a-f]{24}$/i.test(String(s));
 
 // Everyone active in Workflow, for choosing the team on an estimate.
 r.get('/people', ah(async (_req, res) => {
-  const { User } = wf();
-  const users = await User.find({ deletedAt: null, active: { $ne: false } }).select('name email role title').sort({ name: 1 }).lean();
+  const users = await getWorkflowPeople();
   res.json(users.map((u) => ({ id: String(u._id), name: u.name, email: u.email, role: u.role, title: u.title || '',
     plannerAccess: allowedRoles().includes(String(u.role).toLowerCase()) })));
 }));
@@ -32,14 +31,10 @@ r.post('/capacity', ah(async (req, res) => {
   const { start, deadline, memberIds = [], useCommitted = false } = req.body || {};
   if (!/^\d{4}-\d{2}-\d{2}$/.test(start || '') || !/^\d{4}-\d{2}-\d{2}$/.test(deadline || '') || start > deadline)
     throw new HttpError(400, 'Choose a start date and a deadline after it');
-  const ids = memberIds.filter(isId).slice(0, 100);
-  const { User, Leave, WorkDistribution } = wf();
+  if (!Array.isArray(memberIds)) throw new HttpError(400, 'Choose team members from Workflow');
+  const ids = memberIds.filter(isId).slice(0, 100).map(String);
   const { settings } = await getSettings();
-  const [users, leave, dist] = await Promise.all([
-    User.find({ _id: { $in: ids } }).select('name').lean(),
-    Leave.find({ memberId: { $in: ids }, date: { $lte: deadline }, $or: [{ period: { $ne: true }, date: { $gte: start } }, { period: true }] }).lean(),
-    useCommitted ? WorkDistribution.find({ memberId: { $in: ids } }).lean() : [],
-  ]);
+  const { users, leave, dist } = await getWorkflowCapacity({ memberIds: ids, start, deadline, useCommitted: Boolean(useCommitted) });
   const members = users.map((u) => {
     const id = String(u._id);
     return { id, name: u.name, leave: leaveDates(leave.filter((l) => l.memberId === id), start, deadline),

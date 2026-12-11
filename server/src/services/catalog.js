@@ -1,5 +1,5 @@
 // Reads Workflow's Master Task List and Automations by segment.
-import { wf } from '../models/workflow.js';
+import { getWorkflowProjects, getWorkflowCatalog } from './workflow-data.js';
 import { automationCode } from '../../../shared/hybrid.js';
 
 function safeRegex(src) {
@@ -8,11 +8,7 @@ function safeRegex(src) {
 }
 
 export async function listProjects() {
-  const { ClientProject, Client } = wf();
-  const [projects, clients] = await Promise.all([
-    ClientProject.find({ deletedAt: null }).select('name client businessType description').lean(),
-    Client.find({}).select('name status').lean(),
-  ]);
+  const { projects, clients } = await getWorkflowProjects();
   const byId = new Map(clients.map((c) => [String(c._id), c]));
   return projects.map((p) => ({ id: String(p._id), name: p.name, clientId: String(p.client), clientName: byId.get(String(p.client))?.name || '',
     businessType: p.businessType || '', description: p.description || '' }));
@@ -29,16 +25,11 @@ export function segmentProjects(segment, projects, settings) {
 }
 
 export async function loadCatalog({ segment, projectIds, settings }) {
-  const { ProjectWorkItem, AutomationGroup } = wf();
   const all = await listProjects();
   const projects = projectIds?.length ? all.filter((p) => projectIds.includes(p.id)) : segmentProjects(segment, all, settings);
   const ids = projects.map((p) => p.id);
   const names = new Map(projects.map((p) => [p.id, p.name]));
-  const [items, groups] = await Promise.all([
-    ProjectWorkItem.find({ project: { $in: ids }, active: { $ne: false } })
-      .select('title category software weeklyHours frequency automationStatus automationApp links project responsible').lean(),
-    AutomationGroup.find({ _id: { $in: ids } }).lean(),
-  ]);
+  const { items, groups } = await getWorkflowCatalog(ids);
   const appsByProject = Object.fromEntries(groups.map((g) => [String(g._id), (g.links || []).map((l) => ({ name: l.name, url: l.url }))]));
   return {
     projects,

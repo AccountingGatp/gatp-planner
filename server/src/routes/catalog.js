@@ -3,7 +3,7 @@ import { ah, HttpError } from '../auth.js';
 import { getSettings } from '../models/planner.js';
 import { listProjects, loadCatalog, segmentProjects, parseHours } from '../services/catalog.js';
 import { findApp, resolveHybrid } from '../../../shared/hybrid.js';
-import { wf } from '../models/workflow.js';
+import { getWorkflowCatalog } from '../services/workflow-data.js';
 
 const r = Router();
 const ids = (v) => String(v || '').split(',').map((s) => s.trim()).filter((s) => /^[0-9a-f]{24}$/i.test(s));
@@ -13,14 +13,14 @@ r.get('/catalog/projects', ah(async (_req, res) => res.json(await listProjects()
 r.get('/catalog/segments', ah(async (_req, res) => {
   const { settings } = await getSettings();
   const projects = await listProjects();
-  const { ProjectWorkItem } = wf();
-  const out = [];
-  for (const s of settings.segments) {
+  const { items } = await getWorkflowCatalog(projects.map((p) => p.id));
+  const out = settings.segments.map((s) => {
     const ps = segmentProjects(s.key, projects, settings);
-    const items = await ProjectWorkItem.find({ project: { $in: ps.map((p) => p.id) }, active: { $ne: false } }).select('title automationStatus').lean();
-    const a = items.filter((i) => i.automationStatus === true).length;
-    out.push({ key: s.key, name: s.name, projects: ps, tasks: items.length, automated: a, notAutomated: items.length - a });
-  }
+    const ids = new Set(ps.map((p) => p.id));
+    const tasks = items.filter((i) => ids.has(String(i.project)));
+    const automated = tasks.filter((i) => i.automationStatus === true).length;
+    return { key: s.key, name: s.name, projects: ps, tasks: tasks.length, automated, notAutomated: tasks.length - automated };
+  });
   res.json(out);
 }));
 

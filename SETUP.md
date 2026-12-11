@@ -3,9 +3,7 @@
 GATP Planner scopes a new client and turns their documents into a three-tier timeline (Automation, Manual, Hybrid).
 It follows the client from first enquiry to an accepted proposal and a handover pack for the team.
 
-It is a **separate app**. It **reads** Workflow's MongoDB (users, projects, Master Task List, Automations, Daily Work leave)
-and **writes only to its own database**, `gatp_planner`. It can never change Workflow data: every write to a Workflow
-collection is refused in code, and you also give it a read-only database user.
+The Planner reads accounts, projects, the Master Task List, Automations, and Daily Work availability through Workflow's read-only API. It saves its own records to `gatp_planner`.
 
 ---
 
@@ -70,7 +68,20 @@ Or point the app straight at Atlas: fill in the database settings in `server/.en
 
 ---
 
-## 4. Database (MongoDB Atlas, same cluster as Workflow)
+## 4. Workflow API and Planner database
+
+For production, enable the read-only Planner API in the Workflow Vercel project with `WORKFLOW_PLANNER_API_KEY`. Generate a random secret with `openssl rand -hex 32` and use the same value in both Vercel projects. Add these variables to the `gatp-planner` project:
+
+| Variable | Value |
+|---|---|
+| `WORKFLOW_API_URL` | Workflow production origin, for example `https://workflow.gatpsolutions.com` |
+| `WORKFLOW_PLANNER_API_KEY` | The secret saved in Workflow |
+| `PLANNER_MONGODB_URI` | Atlas connection string for a user with `readWrite` access to `gatp_planner`. `PLANNER_MONGODB_URL` is also accepted in API mode. |
+| `PLANNER_DB_NAME` | Defaults to `gatp_planner` |
+
+Deploy Workflow first, then deploy Planner. The Planner API supplies account checks, the employee roster, project and automation data, and availability from Daily Work. In API mode, `WORKFLOW_MONGODB_URI` and other Workflow database settings are unnecessary in Planner.
+
+### Direct database access for existing setups
 
 Atlas → **Database Access** → Add New Database User. Create **two** users:
 
@@ -126,7 +137,7 @@ Without these two, everything works except the "Read with AI" button.
    git branch -M main && git remote add origin https://github.com/AccountingGatp/gatp-planner.git && git push -u origin main
    ```
 2. Vercel → Add New → Project → import the repo. Keep **Root Directory** at `./`, select **Services**, and choose **Import multi-service project**. The client is served at `/` and the Express API at `/api` on the same domain.
-3. Environment variables: everything from sections 4, 5 and 6. **Do not** set `DEV_LOGIN` on Vercel (it is ignored there anyway).
+3. Add the Workflow API and Planner database variables from section 4, Google sign-in from section 5, and optional OpenAI variables from section 6. Leave `DEV_LOGIN` unset on Vercel.
 4. Deploy. Add the Vercel address to the Google origins (section 5) if you haven't yet.
 5. Open the site, sign in, go to **Settings**: check the minutes (ma'am's sheet), and check which Workflow projects belong to each segment.
 
