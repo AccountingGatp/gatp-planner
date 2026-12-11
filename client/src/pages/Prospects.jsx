@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { api, STATUS_LABEL, hours } from '../lib/api.js';
 
 const statusBadge = (s) => ({ accepted: 'b-good', lost: 'b-bad', approved: 'b-good', proposal_sent: 'b-warn' }[s] || 'b-plain');
+const initials = (name) => name.trim().split(/\s+/).slice(0, 2).map((word) => word[0]).join('').toUpperCase();
 
 export default function Prospects() {
   const [list, setList] = useState(null);
@@ -44,38 +45,41 @@ export default function Prospects() {
     ['Proposal sent', awaiting.length],
     ['Accepted', accepted.length],
   ];
+  const pipelineTotal = Math.max(1, stages.reduce((total, [, count]) => total + count, 0));
 
   return (
     <>
       <div className="dashboard-heading">
-        <div><h1>Client dashboard</h1><p>Track workloads, proposals and client decisions.</p></div>
-        <button className="primary" onClick={() => setAdding(!adding)}>{adding ? 'Close form' : '+ New client'}</button>
+        <div><h1>Client dashboard</h1><p>Workloads, proposals and client decisions</p></div>
+        <button className={adding ? '' : 'primary'} type="button" aria-expanded={adding} onClick={() => setAdding(!adding)}>
+          {adding ? 'Close form' : '+ New client'}
+        </button>
       </div>
       {error && <p className="error">{error}</p>}
       {adding && <div className="card">
-        <h2>New prospect</h2>
+        <h2 className="client-form-heading">New client</h2>
         <form onSubmit={create} className="grid">
-          <div><label>Client / business name</label><input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></div>
-          <div><label>Contact name</label><input value={form.contactName} onChange={(e) => setForm({ ...form, contactName: e.target.value })} /></div>
-          <div><label>Contact email</label><input type="email" value={form.contactEmail} onChange={(e) => setForm({ ...form, contactEmail: e.target.value })} /></div>
-          <div><label>Segment</label><select value={form.segment} onChange={(e) => setForm({ ...form, segment: e.target.value })}>
+          <div><label htmlFor="new-client-name">Business name</label><input id="new-client-name" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></div>
+          <div><label htmlFor="new-client-contact">Contact name</label><input id="new-client-contact" value={form.contactName} onChange={(e) => setForm({ ...form, contactName: e.target.value })} /></div>
+          <div><label htmlFor="new-client-email">Contact email</label><input id="new-client-email" type="email" value={form.contactEmail} onChange={(e) => setForm({ ...form, contactEmail: e.target.value })} /></div>
+          <div><label htmlFor="new-client-segment">Segment</label><select id="new-client-segment" value={form.segment} onChange={(e) => setForm({ ...form, segment: e.target.value })}>
             <option value="">Choose later</option>{segments.map((s) => <option key={s.key} value={s.key}>{s.name}</option>)}</select></div>
-          <div><label>How they came in</label><input placeholder="Email, referral, website…" value={form.source} onChange={(e) => setForm({ ...form, source: e.target.value })} /></div>
-          <div style={{ alignSelf: 'end' }}><button className="primary">Create prospect</button></div>
+          <div><label htmlFor="new-client-source">How they came in</label><input id="new-client-source" placeholder="Email, referral, website…" value={form.source} onChange={(e) => setForm({ ...form, source: e.target.value })} /></div>
+          <div className="client-form-actions"><button className="primary">Create client</button></div>
         </form>
       </div>}
       {list && <>
         <div className="dashboard-metrics">
           <div className="card"><span>Clients</span><strong>{list.length}</strong></div>
           <div className="card"><span>In scoping or timeline</span><strong>{stages[0][1] + stages[1][1]}</strong></div>
-          <div className="card"><span>Waiting for a reply</span><strong>{awaiting.length}</strong></div>
+          <div className={'card' + (awaiting.length ? ' attention' : '')}><span>Waiting for a reply</span><strong>{awaiting.length}</strong></div>
           <div className="card"><span>Accepted</span><strong>{accepted.length}</strong></div>
         </div>
         <div className="dashboard-grid">
           <section className="card">
             <h2>Proposal pipeline</h2>
             {stages.map(([label, count]) => <div className="dashboard-bar" key={label}><span>{label}</span>
-              <meter aria-label={label} value={count} max={Math.max(1, ...stages.map(([, n]) => n))}/><b>{count}</b></div>)}
+              <meter aria-label={label} value={count} max={pipelineTotal}/><b>{count}</b></div>)}
           </section>
           <section className="card">
             <h2>Awaiting a client decision</h2>
@@ -84,11 +88,11 @@ export default function Prospects() {
           </section>
         </div>
       </>}
-      <div className="card">
-        <div className="row" style={{ justifyContent: 'space-between' }}>
-          <h2 style={{ margin: 0 }}>Clients</h2>
-          <div className="row"><input className="dashboard-search" aria-label="Search clients" placeholder="Search clients" value={query} onChange={(e) => setQuery(e.target.value)}/>
-          <select aria-label="Filter by status" style={{ width: 'auto' }} value={filter} onChange={(e) => setFilter(e.target.value)}>
+      <section className="card client-table" aria-labelledby="client-table-heading">
+        <div className="client-table-toolbar">
+          <h2 id="client-table-heading">Clients</h2>
+          <div className="client-filters"><input type="search" aria-label="Search clients" placeholder="Search clients" value={query} onChange={(e) => setQuery(e.target.value)}/>
+          <select aria-label="Filter by status" value={filter} onChange={(e) => setFilter(e.target.value)}>
             <option value="">All statuses</option>{Object.entries(STATUS_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select></div>
         </div>
@@ -98,7 +102,9 @@ export default function Prospects() {
             <tbody>
               {matches?.map((p) => (
                 <tr key={p.id}>
-                  <td><Link to={'/prospects/' + p.id}><b>{p.name}</b></Link><br /><span className="hint">{p.contact}</span></td>
+                  <td><div className="client-record"><span className="client-record-mark" aria-hidden="true">{initials(p.name)}</span>
+                    <div><Link className="client-record-link" to={'/prospects/' + p.id}>{p.name}</Link>{p.contact && <span className="hint">{p.contact}</span>}</div>
+                  </div></td>
                   <td><span className={'badge ' + statusBadge(p.status)}>{STATUS_LABEL[p.status]}</span></td>
                   <td>{segments.find((s) => s.key === p.segment)?.name || p.segment || '–'}</td>
                   <td>{p.period?.filter(Boolean).join(' to ') || '–'}</td>
@@ -112,7 +118,7 @@ export default function Prospects() {
             </tbody>
           </table>
         </div>
-      </div>
+      </section>
     </>
   );
 }
