@@ -84,6 +84,14 @@ const prospectSchema = new Schema({
       plans: [new Schema({ id: String, version: Number, name: String, scope: String, amount: Number, currency: String,
         billing: { type: String, enum: ['once', 'monthly'], default: 'once' }, deadline: String, period: String }, { _id: false })],
       sentAt: Date, selectedVersion: Number, selectedAt: Date, selectedBy: String, portalExpiresAt: Date,
+      // Tiered proposals (Lite / Plus / Premium with services), hosted by the Planner at /proposal#<token>.
+      kind: String, // 'tiered' | undefined (older free-text plans)
+      segment: String, band: Number, fees: Mixed, // fees: approver-agreed monthly fee per plan id, overriding the band price
+      offer: [String], recommended: [String], reasons: Mixed,
+      catchup: new Schema({ amount: Number, currency: String, deadline: String, period: String, scope: String }, { _id: false }),
+      startDate: String, due: String,
+      tokenHash: String, openedAt: Date,
+      selection: new Schema({ planId: String, adds: [String], monthly: Number, quoted: Number, base: Number, fixed: Number, catchup: Number, at: Date, by: String }, { _id: false }),
     }, { _id: false }),
     default: undefined,
   },
@@ -91,6 +99,7 @@ const prospectSchema = new Schema({
   handoverAt: Date,
 }, { ...ts, optimisticConcurrency: true });
 prospectSchema.index({ status: 1, updatedAt: -1 });
+prospectSchema.index({ 'clientProposal.tokenHash': 1 }, { sparse: true });
 
 export function pm() {
   const { planner } = db();

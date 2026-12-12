@@ -96,6 +96,45 @@ test('client journey: prospect → estimate → approve → proposal → accepte
   assert.match(pack.data.markdown, /Estimated team time:/);
 });
 
+test('tiered proposal: Planner-hosted client link, one confirmation, server-side price', async () => {
+  const p = (await call('POST', '/prospects', { name: 'Riverside Family Clinic', segment: 'healthcare', periodFrom: '2026-06', periodTo: '2026-08',
+    contact: { name: 'Dr. Priya Shah', email: 'priya@riverside.test' } })).data;
+  await call('POST', `/prospects/${p._id}/estimates`, { units: { bank_cat: 300, bank_rec: 6, invoices: 40 }, months: ['2026-06', '2026-07', '2026-08'] });
+  await call('PATCH', `/prospects/${p._id}/estimates/1`, { action: 'approve' });
+  const draft = await call('PUT', `/prospects/${p._id}/client-proposal`, { kind: 'tiered', band: 2, offer: ['ar', 'fc', 'tpa'], recommended: ['ar'],
+    catchup: { amount: 1800, deadline: '2027-01-31' }, due: '2027-01-15' });
+  assert.equal(draft.status, 200);
+  const { reference } = draft.data.clientProposal;
+  const linked = await call('POST', `/prospects/${p._id}/client-proposal/link`, { reference });
+  assert.equal(linked.status, 200);
+  const token = linked.data.link.split('#')[1];
+  assert.match(linked.data.link, /\/proposal#[A-Za-z0-9_-]{43}$/);
+  const mail = await call('GET', `/prospects/${p._id}/mail/proposal`);
+  assert.ok(mail.data.body.includes(token), 'the email carries the link');
+  assert.doesNotMatch(mail.data.body, /hour|Hybrid|Manual/i);
+
+  const anon = async (method, path, body) => {
+    const res = await fetch(base + path, { method, headers: { 'content-type': 'application/json', 'x-gatp-planner': '1' }, body: body ? JSON.stringify(body) : undefined });
+    return { status: res.status, data: await res.json().catch(() => null) };
+  };
+  assert.equal((await anon('GET', '/public/proposals/not-a-real-token-but-long-enough-xxxxxxxxxxxxxxxx')).status, 404);
+  const view = await anon('GET', '/public/proposals/' + token);
+  assert.equal(view.status, 200, 'no sign-in needed');
+  assert.deepEqual(view.data.plans.map((x) => x.fee), [520, 680, 1150]);
+  assert.ok(!JSON.stringify(view.data).includes('hours'));
+  const chosen = await anon('POST', `/public/proposals/${token}/selection`, { planId: 'lite', adds: ['fc', 'tpa', 'payroll'], monthly: 1 });
+  assert.equal(chosen.status, 200);
+  assert.equal(chosen.data.selection.monthly, 520 + 875, 'price computed on the server');
+  assert.deepEqual(chosen.data.selection.adds, ['fc', 'tpa']);
+  assert.equal((await anon('POST', `/public/proposals/${token}/selection`, { planId: 'plus' })).status, 409, 'one confirmation');
+  const after = (await call('GET', `/prospects/${p._id}`)).data;
+  assert.equal(after.status, 'accepted');
+  assert.ok(after.clientProposal.openedAt);
+  const pack = await call('GET', `/prospects/${p._id}/handover`);
+  assert.match(pack.data.markdown, /Monthly fee: \$1,395 \+ 1 volume-based service to quote/);
+  assert.ok(pack.data.boardSettings.lib.some((l) => l.key === 'tpa'));
+});
+
 test('approvers only: a manager cannot approve', async () => {
   await call('POST', '/auth/logout', {});
   cookie = '';

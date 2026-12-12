@@ -154,11 +154,19 @@ Without these two, everything works except the "Read with AI" button.
 4. **Documents**: drop the GL (Excel/CSV), statements (PDF/CSV/Excel/OFX/QBO) or one ZIP. Check each row, fix account names
    (same name + last 4 digits for every file of an account), tick **Verified**, **Save documents**.
 5. **Internal timeline**: review source coverage, pick the delivery method and check minutes per task. Set team size and daily hours for a planning estimate, or check named staff's availability in Workflow. Save and approve one internal timeline. Revisions can be saved as new versions.
-6. **Client proposal**: after discussing the work, enter each plan's scope, fee, billing frequency and delivery date. All options share the approved internal timeline. Send the prepared email with its single link. The link accepts one confirmation and expires 14 days after creation. The client's choice appears in Planner automatically.
+6. **Client proposal**: choose the client's monthly expenses band (this sets the Lite / Plus / Premium fees from the approved price table; approvers can agree a different fee), tick the services to offer and star the ones to recommend (the internal timeline pre-selects them: invoices → AR, bills → AP, payroll JEs → Payroll, loans → Loan / Mortgage, portals → settlements and fees), and optionally add a one-time catch-up fee for the backlog. **Create proposal and link** gives a private link and a ready email. Send it and press **Mark email sent**. The client chooses on their own page (plans, "See everything included", add-ons with "How we handle it"). The link accepts one confirmation and stays open 14 days, or until the choose-by date. Their choice appears on the dashboard automatically. If they reply by email instead, use **Record choice for the client**.
 7. **Team handover**: build the work plan with the agreed scope from the client's plan and the task hours from the internal timeline. Board Builder is optional for visual SOPs.
 
 Hybrid is only as good as Workflow's tags. Before relying on it, TLs should set **A / YTA / N/A** on every master task and
 add each automation app on Workflow's Automations page. The **Automation catalog** page shows how far each segment is.
+
+## 8a. Client links
+
+New proposals are hosted by the Planner itself at `/proposal#<token>`, so no change to Workflow is needed. The token is an HMAC of the proposal (only its hash is stored). Optional settings: `PLANNER_PUBLIC_URL` (the address used in links) and `PROPOSAL_LINK_SECRET` (defaults to `JWT_SECRET`; changing either secret stops existing links working). Proposals already sent with the old Workflow link keep syncing through `WORKFLOW_PROPOSAL_API_KEY` until they are answered or revised.
+
+## 8b. Do we need an AI API?
+
+No, not for the estimate. Counting, the three tiers, Hybrid and pricing are exact rules from the verified Timeline Builder, Board Builder and Client Plans; automation status comes from Workflow's A / YTA / N/A tags. AI (OpenAI, already wired) is only the optional "Read with AI" for scanned statements. The one place AI could help later is suggesting Hybrid matches when Workflow task titles don't share keywords; fixing the keywords in Settings, or adding `automationApp` to Workflow tasks, is cheaper and exact.
 
 ## 9. Tests
 
@@ -166,7 +174,7 @@ add each automation app on Workflow's Automations page. The **Automation catalog
 npm test
 ```
 
-Runs the counting, tier, Hybrid and file-reading tests, plus API tests against an in-memory MongoDB (downloads MongoDB the first time).
+Runs the counting, tier, Hybrid, plan pricing, client link and file-reading tests, plus API tests against an in-memory MongoDB (downloads MongoDB the first time).
 
 ---
 

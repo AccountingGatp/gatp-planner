@@ -1,22 +1,42 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
-import { api, STATUS_LABEL } from '../lib/api.js';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { ArrowLeftIcon, CheckIcon } from '@heroicons/react/24/outline';
+import { api, STATUS_LABEL, STATUS_TONE, initials, prettyMonth, hours } from '../lib/api.js';
+import { useProspects } from '../lib/data.jsx';
+import { SEGMENTS } from '../../../shared/services.js';
 import Documents from '../components/Documents.jsx';
 import Estimate from '../components/Estimate.jsx';
 import Proposal from '../components/Proposal.jsx';
 import Handover from '../components/Handover.jsx';
 
-const PIPE = ['enquiry', 'meeting', 'documents', 'estimating', 'review', 'approved', 'proposal_sent', 'accepted'];
-const TABS = [['setup', 'Setup'], ['documents', 'Documents'], ['estimate', 'Internal timeline'], ['proposal', 'Client proposal'], ['handover', 'Team handover'], ['activity', 'Activity']];
+const STEPS = [['setup', 'Setup', 'Segment, period, volumes'], ['documents', 'Documents', 'GL and statements'], ['estimate', 'Internal timeline', 'Hours and deadline'],
+  ['proposal', 'Client proposal', 'Plans, link and email'], ['handover', 'Team handover', 'Work plan and board']];
+
+/** How far each step is, from the saved client. */
+function progress(p) {
+  const docs = p.documents.filter((d) => d.type !== 'other');
+  const approved = p.estimates.some((e) => e.status === 'approved');
+  return {
+    setup: p.segment && p.periodFrom && p.periodTo ? 'done' : 'todo',
+    documents: docs.length && docs.every((d) => d.verified) ? 'done' : docs.length ? 'part' : 'todo',
+    estimate: approved ? 'done' : p.estimates.length ? 'part' : 'todo',
+    proposal: p.status === 'accepted' ? 'done' : p.clientProposal ? 'part' : 'todo',
+    handover: p.handoverAt ? 'done' : 'todo',
+  };
+}
 
 export default function Prospect({ me }) {
   const { id } = useParams();
-  const [p, setP] = useState(null);
+  const [params, setParams] = useSearchParams();
+  const { refresh } = useProspects();
+  const [p, setP0] = useState(null);
   const [settings, setSettings] = useState(null);
-  const [tab, setTab] = useState('setup');
   const [error, setError] = useState('');
+  const tab = [...STEPS.map(([k]) => k), 'activity'].includes(params.get('tab')) ? params.get('tab') : null;
+  const setTab = (k) => { setParams({ tab: k }, { replace: true }); window.scrollTo({ top: 0 }); };
+  const setP = useCallback((next) => { setP0(next); refresh(); }, [refresh]);
 
-  const load = useCallback(() => api('/prospects/' + id).then(setP).catch((e) => setError(e.message)), [id]);
+  const load = useCallback(() => api('/prospects/' + id).then(setP0).catch((e) => setError(e.message)), [id]);
   useEffect(() => { load(); api('/settings').then(setSettings).catch((e) => setError(e.message)); }, [load]);
 
   const waitingOnClient = Boolean(p?.clientProposal?.portalExpiresAt && !p.clientProposal.selectedAt && p.status !== 'lost');
@@ -34,33 +54,53 @@ export default function Prospect({ me }) {
 
   if (error && !p) return <p className="error">{error}</p>;
   if (!p || !settings) return <p className="hint">Loading…</p>;
-  const at = PIPE.indexOf(p.status);
+  const prog = progress(p);
+  const current = tab || STEPS.find(([k]) => prog[k] !== 'done')?.[0] || 'handover';
+  const seg = SEGMENTS[p.segment];
+  const est = p.estimates.at(-1);
+  const waitingLabel = waitingOnClient ? (p.clientProposal.openedAt ? 'Viewed by client' : 'Link sent') : STATUS_LABEL[p.status];
 
   return (
     <>
-      <p className="hint"><Link to="/prospects">← Prospects</Link></p>
-      <h1>{p.name}</h1>
-      <div className="pipeline">
-        {p.status === 'lost' ? <span className="now">Lost: {p.lostReason}</span>
-          : PIPE.map((s, i) => <span key={s} className={i < at ? 'done' : i === at ? 'now' : ''}>{STATUS_LABEL[s]}</span>)}
-      </div>
+      <Link to="/clients" className="back"><ArrowLeftIcon className="ui-icon" aria-hidden="true" />Clients</Link>
+      <header className="client-head">
+        <span className="avatar lg" style={{ background: seg?.color || '#8b8a94' }} aria-hidden="true">{initials(p.name)}</span>
+        <div className="client-title">
+          <h1>{p.name}</h1>
+          <div className="meta">
+            {seg ? <span className="chip"><i style={{ background: seg.color }} />{seg.name}</span> : <span className="chip">No segment</span>}
+            <span className={'status tone-' + (STATUS_TONE[p.status] || 'plain')}>{p.status === 'lost' ? `Lost: ${p.lostReason}` : waitingLabel}</span>
+            {p.periodFrom && <span className="hint">{prettyMonth(p.periodFrom)} – {prettyMonth(p.periodTo)}</span>}
+            {p.deadline && <span className="hint">Deadline {p.deadline}</span>}
+            {est && <span className="hint">Timeline v{est.version}: {hours(est.results?.totals?.[est.mode || 'hybrid']?.hours)} h ({est.status})</span>}
+          </div>
+        </div>
+        {p.contact?.email && <a className="btn ghost" href={`mailto:${p.contact.email}`}>Email {p.contact.name?.replace(/^(dr|mr|mrs|ms)\.?\s+/i, '').split(' ')[0] || 'contact'}</a>}
+      </header>
+      <nav className="stepper" aria-label="Onboarding steps">
+        {STEPS.map(([k, label, sub], i) => (
+          <button key={k} type="button" className={'step ' + prog[k] + (current === k ? ' on' : '')} aria-current={current === k ? 'step' : undefined} onClick={() => setTab(k)}>
+            <i>{prog[k] === 'done' ? <CheckIcon className="ui-icon" aria-hidden="true" /> : i + 1}</i>
+            <span><b>{label}</b><small>{prog[k] === 'part' ? 'In progress' : prog[k] === 'done' ? 'Done' : sub}</small></span>
+          </button>))}
+        <button type="button" className={'step plain' + (current === 'activity' ? ' on' : '')} onClick={() => setTab('activity')}><span><b>Activity</b><small>{p.activity.length} events</small></span></button>
+      </nav>
       {error && <p className="error">{error}</p>}
-      <div className="tabs">{TABS.map(([k, label]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{label}</button>)}</div>
-      {tab === 'setup' && <Setup p={p} settings={settings} save={save} />}
-      {tab === 'documents' && <Documents p={p} save={save} />}
-      {tab === 'estimate' && <Estimate p={p} settings={settings} me={me} save={save} setP={setP} />}
-      {tab === 'proposal' && <Proposal p={p} setP={setP} openEstimate={() => setTab('estimate')} openHandover={() => setTab('handover')} />}
-      {tab === 'handover' && <Handover p={p} />}
-      {tab === 'activity' && (
+      {current === 'setup' && <Setup p={p} settings={settings} save={save} next={() => setTab('documents')} />}
+      {current === 'documents' && <Documents p={p} save={save} />}
+      {current === 'estimate' && <Estimate p={p} settings={settings} me={me} save={save} setP={setP} />}
+      {current === 'proposal' && <Proposal p={p} me={me} setP={setP} openEstimate={() => setTab('estimate')} openHandover={() => setTab('handover')} />}
+      {current === 'handover' && <Handover p={p} />}
+      {current === 'activity' && (
         <div className="card"><h2>Activity</h2>
-          <table><tbody>{[...p.activity].reverse().map((a, i) => <tr key={i}><td>{new Date(a.at).toLocaleString()}</td><td>{a.by}</td><td>{a.action}</td></tr>)}</tbody></table>
+          <ul className="timeline">{[...p.activity].reverse().map((a, i) => <li key={i}><b>{a.action}</b><small>{a.by} · {new Date(a.at).toLocaleString()}</small></li>)}</ul>
         </div>
       )}
     </>
   );
 }
 
-function Setup({ p, settings, save }) {
+function Setup({ p, settings, save, next }) {
   const [d, setD] = useState(() => ({
     name: p.name, segment: p.segment || '', software: p.software || 'QuickBooks Online', source: p.source || '',
     contact: { name: p.contact?.name || '', email: p.contact?.email || '', phone: p.contact?.phone || '' },
@@ -136,7 +176,8 @@ function Setup({ p, settings, save }) {
       </select>
       <h3>Meeting notes</h3>
       <textarea value={d.meetingNotes} onChange={(e) => set('meetingNotes', e.target.value)} />
-      <div className="row" style={{ marginTop: 12 }}><button className="primary">Save setup</button>{msg && <span className="hint">{msg}</span>}</div>
+      <div className="row" style={{ marginTop: 12 }}><button className="primary">Save setup</button>
+        <button type="button" onClick={async () => { await submit({ preventDefault() {} }); next(); }}>Save and go to documents</button>{msg && <span className="hint" role="status">{msg}</span>}</div>
     </form>
   );
 }

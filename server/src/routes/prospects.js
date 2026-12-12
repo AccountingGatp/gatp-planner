@@ -4,8 +4,8 @@ import { ah, HttpError } from '../auth.js';
 import { pm, getSettings, PROSPECT_STATUSES } from '../models/planner.js';
 import { computeEstimate, deadlineCheck, applyTimeStandards, timelineModes } from '../../../shared/estimate.js';
 import { documentRequest, proposal, handover, latestEstimate } from '../services/templates.js';
-import { prepareProposal, proposalEmail, proposalAttachment, proposalPlanId, selectedProposalPlan } from '../services/client-proposal.js';
-import { closeProposalLink, proposalLink, publishProposalLink, syncProposalLinks } from '../services/proposal-link.js';
+import { prepareProposal, proposalEmail, proposalAttachment, proposalPlanId, selectedProposalPlan, tieredEmail, priceSelection } from '../services/client-proposal.js';
+import { closeProposalLink, proposalLink, publishProposalLink, syncProposalLinks, isHosted, hostedLinkFields, publicBase } from '../services/proposal-link.js';
 
 const r = Router();
 const month = /^\d{4}-\d{2}$/, day = /^\d{4}-\d{2}-\d{2}$/;
@@ -60,16 +60,29 @@ function applyFields(p, b) {
 
 r.get('/prospects', ah(async (req, res) => {
   const filter = PROSPECT_STATUSES.includes(req.query.status) ? { status: req.query.status } : {};
-  const raw = await pm().Prospect.find(filter).select('name status segment software deadline periodFrom periodTo contact estimates.version estimates.status estimates.results.totals estimates.mode clientProposal.reference clientProposal.portalExpiresAt clientProposal.sentAt clientProposal.selectedAt clientProposal.selectedPlanId clientProposal.selectedVersion clientProposal.plans updatedAt owner')
-    .sort({ updatedAt: -1 }).limit(500).lean();
+  const fields = 'name status segment software deadline periodFrom periodTo contact createdAt updatedAt owner lostReason ' +
+    'estimates.version estimates.status estimates.results.totals estimates.mode estimates.price ' +
+    'clientProposal.kind clientProposal.reference clientProposal.portalExpiresAt clientProposal.sentAt clientProposal.selectedAt ' +
+    'clientProposal.selectedPlanId clientProposal.selectedVersion clientProposal.plans clientProposal.openedAt clientProposal.due ' +
+    'clientProposal.selection clientProposal.band clientProposal.segment clientProposal.tokenHash clientProposal.catchup';
+  const raw = await pm().Prospect.find(filter).select(fields).slice('activity', -4).sort({ updatedAt: -1 }).limit(500).lean();
   const list = await syncProposalLinks(raw).catch(() => raw);
   res.json(list.map((p) => {
     const e = p.estimates?.at(-1);
-    const selected = selectedProposalPlan(p.clientProposal);
+    const cp = p.clientProposal;
+    const selected = selectedProposalPlan(cp);
     return { id: String(p._id), name: p.name, status: p.status, segment: p.segment, software: p.software, deadline: p.deadline,
-      period: [p.periodFrom, p.periodTo], contact: p.contact?.name || '', updatedAt: p.updatedAt,
-      sentAt: p.clientProposal?.sentAt, selectedPlan: selected?.name,
-      latest: e ? { version: e.version, status: e.status, mode: e.mode || "hybrid", workload: e.results?.totals?.[e.mode || "hybrid"]?.hours, hybridHours: e.results?.totals?.hybrid?.hours } : null };
+      period: [p.periodFrom, p.periodTo], contact: p.contact?.name || '', email: p.contact?.email || '', createdAt: p.createdAt, updatedAt: p.updatedAt,
+      lostReason: p.lostReason || '',
+      proposal: cp ? { kind: cp.kind || 'custom', reference: cp.reference, sentAt: cp.sentAt, openedAt: cp.openedAt, selectedAt: cp.selectedAt,
+        expiresAt: cp.portalExpiresAt, due: cp.due || '', hasLink: Boolean(cp.portalExpiresAt), band: cp.band,
+        monthly: cp.selection?.monthly ?? (selected?.billing === 'monthly' ? selected.amount : null),
+        oneTime: (cp.selection?.catchup || 0) + (selected?.billing === 'once' ? selected.amount : 0),
+        adds: cp.selection?.adds?.length || 0 } : null,
+      sentAt: cp?.sentAt, selectedPlan: selected?.name,
+      activity: (p.activity || []).map((a) => ({ at: a.at, by: a.by, action: a.action })),
+      latest: e ? { version: e.version, status: e.status, mode: e.mode || 'hybrid', workload: e.results?.totals?.[e.mode || 'hybrid']?.hours,
+        hybridHours: e.results?.totals?.hybrid?.hours, price: e.price?.amount || null } : null };
   }));
 }));
 
@@ -211,6 +224,10 @@ r.post('/prospects/:id/client-proposal/link', ah(async (req, res) => {
   if (!draft || draft.reference !== req.body?.reference || ['accepted', 'lost'].includes(p.status)) {
     throw new HttpError(409, 'Open the current proposal before preparing its client link');
   }
+  if (isHosted(p)) {
+    const updated = draft.tokenHash ? p : await updateProposal(p, req.user, {}, hostedLinkFields(p), 'Created client link for proposal ' + draft.reference);
+    return res.json({ prospect: updated, link: proposalLink(updated, publicBase(req)) });
+  }
   const published = await publishProposalLink(p);
   if (published.selectedId) throw new HttpError(409, 'The client has confirmed a plan. Refresh to see their choice.');
   const updated = draft.portalExpiresAt ? p : await updateProposal(p, req.user, {},
@@ -231,6 +248,18 @@ r.post('/prospects/:id/client-proposal/sent', ah(async (req, res) => {
 r.post('/prospects/:id/client-proposal/selection', ah(async (req, res) => {
   const p = await load(req.params.id);
   const sent = p.clientProposal;
+  if (sent?.kind === 'tiered') {
+    // The client replied by email or on a call: record their choice for them.
+    if (sent.reference !== req.body?.reference || sent.selectedAt || ['lost', 'accepted'].includes(p.status) || !sent.tokenHash && !sent.sentAt) {
+      throw new HttpError(409, 'Create the client link or send the proposal before recording a choice');
+    }
+    const sel = priceSelection(sent, { planId: req.body?.planId, adds: req.body?.adds, catchup: req.body?.catchup });
+    const plan = sent.plans.find((x) => x.id === sel.planId);
+    return res.json(await updateProposal(p, req.user, { status: p.status },
+      { 'clientProposal.selection': { ...sel, at: new Date(), by: req.user.name }, 'clientProposal.selectedPlanId': sel.planId,
+        'clientProposal.selectedAt': new Date(), 'clientProposal.selectedBy': req.user.name, status: 'accepted' },
+      `Recorded client choice: ${plan.name}${sel.adds.length ? ` + ${sel.adds.length} services` : ''} (${sent.reference})`));
+  }
   if (sent?.portalExpiresAt) throw new HttpError(409, 'The client confirms this proposal using their link');
   const plan = sent?.plans.find((option) => proposalPlanId(option) === String(req.body?.planId ?? req.body?.version));
   if (!sent?.sentAt || sent.reference !== req.body?.reference || !plan || p.status !== 'proposal_sent') {
@@ -244,6 +273,7 @@ r.post('/prospects/:id/client-proposal/selection', ah(async (req, res) => {
 r.get('/prospects/:id/client-proposal/attachment', ah(async (req, res) => {
   const p = await load(req.params.id);
   if (!p.clientProposal) throw new HttpError(404, 'Prepare a proposal first');
+  if (p.clientProposal.kind === 'tiered') throw new HttpError(400, 'Tiered proposals use the client link');
   res.json({ html: proposalAttachment(p.clientProposal) });
 }));
 
@@ -251,6 +281,7 @@ r.get('/prospects/:id/mail/:kind', ah(async (req, res) => {
   const p = (await load(req.params.id)).toObject();
   if (req.params.kind === 'document-request') return res.json(documentRequest(p, req.user.name));
   if (req.params.kind === 'proposal') {
+    if (p.clientProposal?.kind === 'tiered') return res.json(tieredEmail(p.clientProposal, proposalLink(p, publicBase(req))));
     if (p.clientProposal) return res.json(proposalEmail(p.clientProposal, proposalLink(p)));
     const m = proposal(p, req.user.name);
     if (!m) throw new HttpError(400, 'Approve an estimate before writing the proposal');

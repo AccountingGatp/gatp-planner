@@ -20,23 +20,13 @@ The reference uses Inter Variable at 36 px for the display heading, 16 px for bo
 
 ## Planner application
 
-The staff workspace uses white panels on a near-white canvas and a charcoal-blue sidebar. Use soft borders and minimal shadow. Apply lavender to brand details and the active sidebar item, and teal to primary actions and form focus.
+Built with the UI/UX Pro Max recommendation for an internal operations tool: an app shell with sidebar, filterable data table and detail panel; Swiss minimal style; dense layout; subtle motion; light workspace.
 
-| Role | Colour |
-| ---- | ------ |
-| Workspace | `#f6f8fb` |
-| Panels and top bar | `#ffffff` |
-| Sidebar | `#182437` |
-| Sidebar active | `#33294b` |
-| Border | `#dce4ee` |
-| Primary text | `#17243a` |
-| Secondary text | `#4e6075` |
-| Primary action and focus | `#086782` |
-| Sidebar focus | `#d3c6ff` |
-| Brand tile | `#ede8ff` |
-
-- Use self-hosted Inter Variable, with a 21–27 px page title, 15 px section headings, and 13 px body text. Use tabular numerals for counts and hours. Keep buttons compact on desktop and use larger targets for touch navigation.
-- Use the GATP ledger mark at 34 px in the sidebar and 38 px on sign-in. The favicon uses the same mark. Navigation, search, and actions use Heroicons outline icons, typically 17 px with adjacent visible labels.
-- The sidebar contains Clients, Automation catalog, and role-based Settings. The mobile menu sits below the top bar and supports Escape. Active routes have a visible edge and an accessible current-page state.
-- Keep dashboard totals, proposal status, and the searchable client table in separate panels. Cyan indicates actions and focus. Status badges use text alongside semantic color.
-- The client proposal is a standalone page. Staff navigation belongs in Planner.
+- **Sidebar:** black (`#0b0b0d`), collapsible to icons (Ctrl+B), a drawer under 900 px. Sections: Workspace (Overview, Clients, Service library, Automation catalog), Industries with live counts, Admin. The active item has a violet edge (`#a594ff`).
+- **Workspace:** `#f5f5f7` canvas, white panels, `#e6e5eb` borders, minimal shadow. Text `#17161c` / `#5c5a66`.
+- **Accent:** violet `#5b3df5` for primary actions, focus and selection only.
+- **Status:** always text plus colour: green accepted, blue with the client, amber needs action, red lost or expired, grey neutral.
+- **Charts:** horizontal bars with direct labels. Industry colours (`#2f9e5b`, `#3b82c4`, `#c08a1e`, `#7c5cd6`) and plan colours (Lite `#1a9a8a`, Plus `#6d4aff`, Premium `#d06a2a`) pass the colour-blind and contrast checks.
+- **Type:** self-hosted Inter Variable, 14 px body, tabular numbers for counts, hours and fees. Heroicons outline icons.
+- **Client workspace:** a five-step stepper (Setup → Documents → Internal timeline → Client proposal → Team handover) that shows Done / In progress, with the next action on every list and dashboard row.
+- **Client proposal page:** keeps the approved GATP Client Plans look (black, charcoal cards, green `#8ddc8f`), styled separately under `.cp`.

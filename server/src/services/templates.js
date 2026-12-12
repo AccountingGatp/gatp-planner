@@ -1,7 +1,8 @@
 // Client emails (document request, proposal) and the handover pack for the TL.
 // Client-facing text never includes internal hours or tiers.
 import { monthRange } from '../../../shared/counting.js';
-import { selectedProposalPlan } from './client-proposal.js';
+import { selectedProposalPlan, selectionSummary } from './client-proposal.js';
+import { boardStep, stepText, BANDS } from '../../../shared/services.js';
 
 const prettyMonth = (m) => new Date(m + '-01T12:00:00Z').toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' });
 const prettyDate = (d) => (d ? new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' }) : '');
@@ -82,11 +83,12 @@ export function handover(p) {
   const rows = (est?.results?.rows || []).filter((r) => r.units > 0).map((r) => ({
     ...r, tier: r.key?.startsWith('extra_') || mode === 'hybrid' ? r.tier : mode,
   }));
-  const groups = [...new Set(rows.map((r) => r.group))];
-  const lib = groups.map((g) => ({
-    key: slug(g), name: g, mode: 'prepend',
-    steps: rows.filter((r) => r.group === g).map((r) => `${r.name} [${r.tier === 'automation' ? 'C' : 'B'}]`).join('\n'),
-  }));
+  const accepted = selectionSummary(p.clientProposal);
+  // Board Builder workstreams: the services the client accepted (with their SOP steps), else the timeline groups.
+  const lib = accepted ? accepted.services.map((s) => ({ key: s.id, name: s.name.replace(/\s*\((AR|AP|IC)\)$/, ''),
+    mode: ['bankcc', 'bank'].includes(s.id) ? 'left' : s.id === 'mec' ? 'frame' : 'prepend', steps: s.steps.map(boardStep).join('\n') }))
+    : [...new Set(rows.map((r) => r.group))].map((g) => ({ key: slug(g), name: g, mode: 'prepend',
+      steps: rows.filter((r) => r.group === g).map((r) => `${r.name} [${r.tier === 'automation' ? 'C' : 'B'}]`).join('\n') }));
   const boardSettings = { app: 'bookkeeping-board-builder', kind: 'sop-settings', version: 2, segment: boardSegment(p.segment),
     cfg: { title: `${p.name} – Bookkeeping Workflow` }, lib };
   const tasks = rows.map((r) => ({ task: r.name, units: r.units, minutes: r[mode], tier: r.tier, reason: r.reason, app: r.tier === 'automation' ? r.app : null, sop: r.sop }));
@@ -95,10 +97,15 @@ export function handover(p) {
     '',
     `- Segment: ${p.segment || '-'}`, `- Software: ${p.software || '-'}`, `- Period: ${period[0] || '?'} to ${period[1] || '?'}`,
     `- Contact: ${[p.contact?.name, p.contact?.email].filter(Boolean).join(', ') || '-'}`,
-    ...(selected ? [`- Accepted plan: ${selected.name} (${p.clientProposal.reference})`,
+    ...(accepted ? [`- Accepted plan: ${accepted.plan.name} (${p.clientProposal.reference}), monthly expenses ${BANDS[p.clientProposal.band] || '-'}`,
+      `- Monthly fee: ${accepted.monthly == null ? 'Custom (agree with the client)' : '$' + accepted.monthly.toLocaleString('en-US')}${accepted.quoted ? ` + ${accepted.quoted} volume-based service${accepted.quoted > 1 ? 's' : ''} to quote` : ''}`,
+      ...(accepted.catchup ? [`- Catch-up fee: $${accepted.catchup.toLocaleString('en-US')}, ${p.clientProposal.catchup?.scope || ''}, due ${p.clientProposal.catchup?.deadline || '-'}`] : []),
+      `- Start date: ${p.clientProposal.startDate || '-'}`]
+    : selected ? [`- Accepted plan: ${selected.name} (${p.clientProposal.reference})`,
       `- Fee: ${selected.currency} ${selected.amount.toLocaleString('en-US')}${selected.billing === 'monthly' ? ' / month' : ''}`, `- Scope: ${selected.scope.replace(/\s*\n\s*/g, ' / ')}`] : []),
-    `- ${selected?.billing === 'monthly' ? 'First delivery' : 'Deadline agreed'}: ${selected?.deadline || est?.proposedDeadline || p.deadline || '-'}`,
+    ...(accepted ? [] : [`- ${selected?.billing === 'monthly' ? 'First delivery' : 'Deadline agreed'}: ${selected?.deadline || est?.proposedDeadline || p.deadline || '-'}`]),
     '',
+    ...(accepted ? ['## Services the client accepted', ...accepted.services.flatMap((s) => [`### ${s.name}`, ...s.steps.map((st, i) => `${i + 1}. ${stepText(st)}${st.endsWith('*') ? ' (AI-assisted)' : ''}`), ''])] : []),
     '## Accounts',
     ...((est?.counts?.accounts || []).map((a) => `- ${a.account} (${a.type === 'cc' ? 'card' : 'bank'}; count basis: ${a.basis})`)),
     '',
@@ -107,5 +114,7 @@ export function handover(p) {
     ...tasks.map((t) => `- ${t.task}${Number.isFinite(t.minutes) ? ` (${Number((t.minutes / 60).toFixed(2))} h)` : ''}: ${t.tier === 'automation' ? 'automated' : 'manual'}${t.app ? ` – app: ${t.app.name} ${t.app.url}` : ''}${t.sop?.length ? ` – SOP: ${t.sop.map((s) => s.url).join(', ')}` : ''}`),
   ].join('\n');
   return { client: { name: p.name, segment: p.segment, software: p.software, contact: p.contact, period },
-    estimateVersion: est?.version || null, tasks, boardSettings, markdown: md };
+    estimateVersion: est?.version || null, tasks, boardSettings, markdown: md,
+    accepted: accepted ? { plan: accepted.plan.name, monthly: accepted.monthly, quoted: accepted.quoted, catchup: accepted.catchup,
+      services: accepted.services.map((s) => ({ id: s.id, name: s.name, steps: s.steps })) } : null };
 }

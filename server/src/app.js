@@ -10,16 +10,19 @@ import peopleRoutes from './routes/people.js';
 import prospectRoutes from './routes/prospects.js';
 import settingsRoutes from './routes/settings.js';
 import aiRoutes from './routes/ai.js';
+import publicRoutes from './routes/public.js';
 
 export function createApp({ serveClient = false } = {}) {
   const app = express();
   app.disable('x-powered-by');
+  app.set('trust proxy', true); // Vercel: client links use the public https address
   app.use(express.json({ limit: '4mb' }));
   app.use((req, res, next) => { res.setHeader('X-Content-Type-Options', 'nosniff'); res.setHeader('Referrer-Policy', 'same-origin'); next(); });
   app.get('/api/health', (_req, res) => res.json({ ok: true }));
   app.use('/api', async (_req, _res, next) => { try { await connect(); next(); } catch (e) { next(e); } });
   app.use('/api', jsonOnly);
   app.use('/api/auth', authRoutes);
+  app.use('/api/public', publicRoutes);
   app.use('/api', requireAuth, catalogRoutes, peopleRoutes, prospectRoutes, settingsRoutes, aiRoutes);
   app.use('/api', (_req, _res, next) => next(new HttpError(404, 'Not found')));
 

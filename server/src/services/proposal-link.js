@@ -38,8 +38,39 @@ async function request(action, body) {
   return response.json();
 }
 
-export function proposalLink(prospect) {
+// ---- Links hosted by the Planner (tiered proposals) ----
+// The token is an HMAC of the prospect id and proposal reference, so the same link can be shown again later.
+// Only its SHA-256 hash is stored, to look the proposal up when the client opens it.
+const LINK_DAYS = 14;
+const hostedSecret = () => {
+  const s = process.env.PROPOSAL_LINK_SECRET || process.env.JWT_SECRET;
+  if (s && s.length >= 32) return s;
+  if (process.env.VERCEL || process.env.NODE_ENV === 'production') throw new HttpError(503, 'Set JWT_SECRET (32+ characters) to create client links');
+  return 'dev-only-proposal-link-secret-change-me';
+};
+export const isHosted = (prospect) => Boolean(prospect?.clientProposal?.tokenHash || prospect?.clientProposal?.kind === 'tiered');
+export const hostedToken = (prospect) => createHmac('sha256', hostedSecret())
+  .update(JSON.stringify(['planner-proposal', String(prospect._id), prospect.clientProposal.reference])).digest('base64url');
+export const hashToken = (token) => createHash('sha256').update(String(token)).digest('hex');
+
+/** Fields to save when the hosted link is created. The link stays open 14 days, or until the "choose by" date if that is later. */
+export function hostedLinkFields(prospect) {
+  const days = new Date(Date.now() + LINK_DAYS * 864e5);
+  const due = prospect.clientProposal.due ? new Date(prospect.clientProposal.due + 'T23:59:59Z') : null;
+  return { 'clientProposal.tokenHash': hashToken(hostedToken(prospect)), 'clientProposal.portalExpiresAt': due && due > days ? due : days };
+}
+
+/** Public address of this app: PLANNER_PUBLIC_URL, else the address the request came in on. */
+export function publicBase(req) {
+  if (process.env.PLANNER_PUBLIC_URL) return process.env.PLANNER_PUBLIC_URL.replace(/\/+$/, '');
+  const host = req?.get?.('x-forwarded-host') || req?.get?.('host');
+  const proto = req?.get?.('x-forwarded-proto')?.split(',')[0] || req?.protocol || 'https';
+  return host ? `${proto}://${host}` : '';
+}
+
+export function proposalLink(prospect, base = '') {
   if (!prospect.clientProposal?.portalExpiresAt) return null;
+  if (isHosted(prospect)) return prospect.clientProposal.tokenHash ? `${base}/proposal#${hostedToken(prospect)}` : null;
   return new URL('/client-proposal.html#' + accessToken(prospect), configuration().origin).href;
 }
 
@@ -67,7 +98,8 @@ async function recordSelection(prospect, result) {
 }
 
 export async function closeProposalLink(prospect) {
-  if (!prospect.clientProposal?.portalExpiresAt) return;
+  // A hosted link closes on its own: a new reference changes the token, and lost or accepted clients cannot select.
+  if (!prospect.clientProposal?.portalExpiresAt || isHosted(prospect)) return;
   const result = await request('close', { tokenHash: tokenHash(prospect) });
   if (result.selectedId) {
     await recordSelection(prospect, result);
@@ -76,7 +108,7 @@ export async function closeProposalLink(prospect) {
 }
 
 export async function syncProposalLinks(prospects) {
-  const pending = prospects.filter((p) => p.clientProposal?.portalExpiresAt && !p.clientProposal.selectedAt && p.status !== 'lost');
+  const pending = prospects.filter((p) => p.clientProposal?.portalExpiresAt && !isHosted(p) && !p.clientProposal.selectedAt && p.status !== 'lost');
   if (!pending.length) return prospects;
   const byHash = new Map(pending.map((p) => [tokenHash(p), p]));
   const responses = await request('status', { hashes: [...byHash.keys()] });
