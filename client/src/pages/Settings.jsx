@@ -55,18 +55,18 @@ export default function Settings() {
           <div><label>Manual multiplier</label><input type="number" min="1" max="10" step="0.1" value={s.manualMultiplier} onChange={(e) => setS({ ...s, manualMultiplier: Number(e.target.value) })} /></div>
           <div><label>Working hours per person per day</label><input type="number" min="1" max="16" value={s.hoursPerDay} onChange={(e) => setS({ ...s, hoursPerDay: Number(e.target.value) })} /></div>
           <div><label>Task marked automated, but no app linked</label><select value={s.autoWithoutApp} onChange={(e) => setS({ ...s, autoWithoutApp: e.target.value })}>
-            <option value="auto">Use automation minutes (flagged)</option><option value="manual">Use manual minutes</option></select></div>
+            <option value="auto">Use automation minutes (flagged)</option><option value="manual">Use manual minutes</option></select></div>}
           <div><label>Holidays (MM-DD every year, or YYYY-MM-DD)</label><input value={s.holidays.join(', ')} onChange={(e) => setS({ ...s, holidays: e.target.value.split(',').map((x) => x.trim()).filter(Boolean) })} /></div>
         </div>
       </div>
       <div className="card">
         <h2>Segments</h2>
-        <p className="hint">Which Workflow projects Hybrid compares against for each segment. Pick projects, or leave none picked and match on the project's business type or name (a pattern such as <code>health|clinic</code>). An empty pattern means all projects.</p>
+        <p className="hint">Healthcare, Real Estate and E-commerce follow live Workflow manager assignments (Anjali, Simran and Palak). Other segments can use a project list or business type pattern.</p>
         {s.segments.map((g, i) => (
           <div key={g.key} className="grid" style={{ borderTop: '1px solid var(--soft)', paddingTop: 10, marginTop: 10 }}>
             <div><label>Name</label><input value={g.name} onChange={(e) => setSeg(i, { name: e.target.value })} /></div>
-            <div><label>Business type pattern</label><input value={g.businessTypeMatch} onChange={(e) => setSeg(i, { businessTypeMatch: e.target.value })} /></div>
-            <div style={{ gridColumn: 'span 2' }}><label>Or these projects</label>
+            <div>{['healthcare', 'realestate', 'ecommerce'].includes(g.key) ? <><label>Workflow manager</label><p>{({ healthcare: 'Anjali', realestate: 'Simran', ecommerce: 'Palak' })[g.key]}</p></> : <><label>Business type pattern</label><input value={g.businessTypeMatch} onChange={(e) => setSeg(i, { businessTypeMatch: e.target.value })} /></>}</div>
+            {!['healthcare', 'realestate', 'ecommerce'].includes(g.key) && <div style={{ gridColumn: 'span 2' }}><label>Or these projects</label>
               <select multiple size={4} value={g.projectIds} onChange={(e) => setSeg(i, { projectIds: [...e.target.selectedOptions].map((o) => o.value) })}>
                 {projects.map((x) => <option key={x.id} value={x.id}>{x.name}{x.businessType ? ` (${x.businessType})` : ''}</option>)}
               </select></div>
