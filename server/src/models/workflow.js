@@ -22,7 +22,7 @@ const schemas = {
   Team: [new Schema({ name: String, archived: Boolean }, opts), 'teams'],
   TeamMembership: [new Schema({ user: ObjectId, team: ObjectId, teamRole: String, removedAt: Date }, opts), 'team_memberships'],
   Client: [new Schema({ name: String, accountingId: String, status: String, contactName: String, contactEmail: String, standaloneProject: Boolean }, opts), 'clients'],
-  ClientProject: [new Schema({ client: ObjectId, name: String, description: String, businessType: String, deletedAt: Date,
+  ClientProject: [new Schema({ client: ObjectId, referenceClient: ObjectId, projectManager: { name: String }, name: String, description: String, businessType: String, deletedAt: Date,
     tools: [{ name: String, purpose: String, url: String }], automations: [String] }, opts), 'clientprojects'],
   ProjectWorkItem: [new Schema({ project: ObjectId, client: ObjectId, title: String, category: String, responsible: String,
     weeklyHours: String, frequency: String, executionDay: String, software: String, automationStatus: Boolean,

@@ -42,14 +42,20 @@ test('Workflow data cannot be written', async () => {
 test('catalog and hybrid read Workflow tasks by segment', async () => {
   const segs = await call('GET', '/catalog/segments');
   const ecom = segs.data.find((s) => s.key === 'ecommerce');
-  assert.equal(ecom.projects[0].name, 'LXP Bookkeeping');
+  assert.ok(ecom.projects.some((p) => p.name === 'LXP Bookkeeping'));
+  assert.ok(ecom.projects.some((p) => p.name === 'Empire Bookkeeping'), 'manager portfolio includes projects without matching industry keywords');
+  assert.ok(ecom.projects.every((p) => p.segment === 'ecommerce'));
+  const healthcare = await call('GET', '/catalog/projects?segment=healthcare');
+  assert.deepEqual(healthcare.data.map((p) => p.managerName), ['Anjali']);
+  const realestate = await call('GET', '/catalog/projects?segment=realestate');
+  assert.deepEqual(realestate.data.map((p) => p.managerName), ['Simran']);
   const tasks = await call('GET', '/catalog/tasks?segment=ecommerce');
   const settle = tasks.data.tasks.find((t) => /Settlement/.test(t.title));
   assert.equal(settle.code, 'A');
   assert.equal(settle.app.name, 'Settlement Automation');
   const h = await call('POST', '/hybrid/resolve', { segment: 'ecommerce', portals: ['Amazon'] });
   assert.equal(h.data.decisions.portal_rec.tier, 'automation');
-  assert.equal(h.data.decisions.payroll_je.tier, 'manual');
+  assert.equal(h.data.decisions.payroll_je.tier, 'automation');
 });
 
 test('capacity removes Daily Work leave', async () => {

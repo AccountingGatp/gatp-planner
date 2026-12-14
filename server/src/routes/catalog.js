@@ -8,7 +8,11 @@ import { getWorkflowCatalog } from '../services/workflow-data.js';
 const r = Router();
 const ids = (v) => String(v || '').split(',').map((s) => s.trim()).filter((s) => /^[0-9a-f]{24}$/i.test(s));
 
-r.get('/catalog/projects', ah(async (_req, res) => res.json(await listProjects())));
+r.get('/catalog/projects', ah(async (req, res) => {
+  const projects = await listProjects();
+  const { settings } = await getSettings();
+  res.json(req.query.segment ? segmentProjects(req.query.segment, projects, settings) : projects);
+}));
 
 r.get('/catalog/segments', ah(async (_req, res) => {
   const { settings } = await getSettings();

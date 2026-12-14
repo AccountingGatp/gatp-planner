@@ -22,7 +22,7 @@ export default function Catalog() {
   return (
     <>
       <h1>Automation catalog</h1>
-      <p className="hint">Read live from Workflow's Master Task List and Automations page. To change a task's status, SOP or app, edit it in Workflow; this page and Hybrid follow.</p>
+      <p className="hint">Read live from Workflow's Master Task List and Automations page. Healthcare: Anjali · Real Estate: Simran · E-commerce: Palak. To change a task's status, SOP or app, edit it in Workflow; this page and Hybrid follow.</p>
       {error && <p className="error">{error}</p>}
       <div className="metrics">
         {segments?.map((s) => (
@@ -31,6 +31,12 @@ export default function Catalog() {
             <small>{s.automated} of {s.tasks} tasks automated · {s.projects.length} projects</small>
           </button>
         ))}
+      </div>
+      <div className="card">
+        <h2>Reference projects</h2>
+        <p className="hint">{data?.projects.length || 0} projects in this portfolio</p>
+        <div className="scroll"><table><thead><tr><th>Project</th><th>Client</th><th>Manager</th></tr></thead>
+          <tbody>{data?.projects.map((p) => <tr key={p.id}><td>{p.name}</td><td>{p.clientName || 'No client'}</td><td>{p.managerName || 'Unassigned'}</td></tr>)}</tbody></table></div>
       </div>
       <div className="card">
         <div className="row">

@@ -148,7 +148,14 @@ function Setup({ p, settings, save, next }) {
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
   const [portalsOn, setPortalsOn] = useState(() => (p.setup?.portals || []).length > 0);
-  useEffect(() => { api('/catalog/projects').then(setProjects).catch(() => {}); }, []);
+  useEffect(() => {
+    let active = true;
+    setProjects([]);
+    if (d.segment) api('/catalog/projects?segment=' + encodeURIComponent(d.segment))
+      .then((rows) => { if (active) setProjects(rows); })
+      .catch((e) => { if (active) setError(e.message); });
+    return () => { active = false; };
+  }, [d.segment]);
   const set = (k, v) => setD((x) => ({ ...x, [k]: v }));
   const setS = (k, v) => setD((x) => ({ ...x, setup: { ...x.setup, [k]: v } }));
   const store = async () => {
@@ -177,7 +184,7 @@ function Setup({ p, settings, save, next }) {
         <div className="step-head"><i>1</i><h2>Who is the client?</h2></div>
         <div className="grid">
           <div><label htmlFor="su-name">Business name</label><input id="su-name" required value={d.name} onChange={(e) => set('name', e.target.value)} /></div>
-          <div><label htmlFor="su-seg">Industry</label><select id="su-seg" value={d.segment} onChange={(e) => set('segment', e.target.value)}>
+          <div><label htmlFor="su-seg">Industry</label><select id="su-seg" value={d.segment} onChange={(e) => setD((x) => ({ ...x, segment: e.target.value, referenceProjects: [] }))}>
             <option value="">Choose…</option>{settings.settings.segments.map((x) => <option key={x.key} value={x.key}>{x.name}</option>)}</select></div>
           <div><label htmlFor="su-cn">Contact name</label><input id="su-cn" value={d.contact.name} onChange={(e) => set('contact', { ...d.contact, name: e.target.value })} /></div>
           <div><label htmlFor="su-ce">Contact email</label><input id="su-ce" type="email" value={d.contact.email} onChange={(e) => set('contact', { ...d.contact, email: e.target.value })} /></div>
@@ -231,9 +238,9 @@ function Setup({ p, settings, save, next }) {
             <div key={k}><label htmlFor={'su-mc-' + k}>{label}</label><input id={'su-mc-' + k} type="number" min="0" value={d.setup.manualCounts[k] ?? ''} onChange={(e) => setS('manualCounts', { ...d.setup.manualCounts, [k]: e.target.value })} /></div>))}</div>
         </>)}
         <h3>Compare automation against these Workflow projects</h3>
-        <p className="hint">Leave empty to use every Workflow project in the industry.</p>
+        <p className="hint">Leave empty to use all projects assigned to the industry’s manager in Workflow.</p>
         <select multiple size={Math.min(8, Math.max(3, projects.length))} value={d.referenceProjects} onChange={(e) => set('referenceProjects', [...e.target.selectedOptions].map((o) => o.value))}>
-          {projects.map((x) => <option key={x.id} value={x.id}>{x.name}{x.businessType ? ` (${x.businessType})` : ''}</option>)}
+          {projects.map((x) => <option key={x.id} value={x.id}>{x.name}{x.managerName ? ` (${x.managerName})` : ''}</option>)}
         </select>
       </details>
 

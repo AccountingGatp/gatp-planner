@@ -41,8 +41,8 @@ export async function getWorkflowProjects() {
   if (usesWorkflowApi()) return request('projects');
   const { ClientProject, Client } = wf();
   const [projects, clients] = await Promise.all([
-    ClientProject.find({ deletedAt: null }).select('name client businessType description').lean(),
-    Client.find({}).select('name').lean(),
+    ClientProject.find({ deletedAt: null }).select('name client referenceClient businessType description projectManager.name').lean(),
+    Client.find({}).select('name standaloneProject').lean(),
   ]);
   return { projects, clients };
 }
