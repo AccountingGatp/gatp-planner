@@ -9,8 +9,18 @@ import Estimate from '../components/Estimate.jsx';
 import Proposal from '../components/Proposal.jsx';
 import Handover from '../components/Handover.jsx';
 
-const STEPS = [['setup', 'Setup', 'Segment, period, volumes'], ['documents', 'Documents', 'GL and statements'], ['estimate', 'Internal timeline', 'Hours and deadline'],
+const STEPS = [['setup', 'Setup', 'A few questions'], ['documents', 'Documents', 'GL and statements'], ['estimate', 'Internal timeline', 'Hours and finish date'],
   ['proposal', 'Client proposal', 'Plans, link and email'], ['handover', 'Team handover', 'Work plan and board']];
+
+/** One plain sentence per step: what to do here, and who does it. */
+const GUIDE = {
+  setup: ['Fill this in on the first call.', 'Business name, industry, which months, and six yes / no questions. Nothing else is needed from the client yet.'],
+  documents: ['Get the client’s files, then check them.', 'Send the document request email, then upload the GL and statements when they arrive. The Planner reads them on your computer and shows what work they contain.'],
+  estimate: ['Check the hours, save, and get it approved.', 'The Planner counts the work from the verified files with GATP’s time standards. An approver signs it off. The client never sees hours.'],
+  proposal: ['Send the client their plans.', 'Pick their monthly expenses band and the services, create the link, and send the email. Their choice appears here on its own.'],
+  handover: ['Hand the work to the team.', 'Build the work plan for the team lead and download the Board Builder file. Only after the client has chosen a plan.'],
+  activity: ['Everything that happened with this client.', 'Newest first.'],
+};
 
 /** How far each step is, from the saved client. */
 function progress(p) {
@@ -86,6 +96,11 @@ export default function Prospect({ me }) {
         <button type="button" className={'step plain' + (current === 'activity' ? ' on' : '')} onClick={() => setTab('activity')}><span><b>Activity</b><small>{p.activity.length} events</small></span></button>
       </nav>
       {error && <p className="error">{error}</p>}
+      <div className="guide" role="note">
+        <span className="guide-ic" aria-hidden="true">?</span>
+        <div><b>{GUIDE[current][0]}</b><span>{GUIDE[current][1]}</span></div>
+        {current === 'documents' && <DocRequest id={p._id} email={p.contact?.email} />}
+      </div>
       {current === 'setup' && <Setup p={p} settings={settings} save={save} next={() => setTab('documents')} />}
       {current === 'documents' && <Documents p={p} save={save} />}
       {current === 'estimate' && <Estimate p={p} settings={settings} me={me} save={save} setP={setP} />}
@@ -97,6 +112,25 @@ export default function Prospect({ me }) {
         </div>
       )}
     </>
+  );
+}
+
+function DocRequest({ id, email }) {
+  const [mail, setMail] = useState(null);
+  const [err, setErr] = useState('');
+  const [copied, setCopied] = useState(false);
+  const open = async () => { setErr(''); try { setMail(await api(`/prospects/${id}/mail/document-request`)); } catch (e) { setErr(e.message); } };
+  if (!mail) return <><button type="button" className="btn small" onClick={open}>Write the document request email</button>{err && <span className="error">{err}</span>}</>;
+  return (
+    <div className="guide-mail">
+      <p className="mail-subject"><span className="hint">Subject</span> {mail.subject}</p>
+      <pre className="mail">{mail.body}</pre>
+      <div className="row">
+        <a className="btn primary small" href={`mailto:${encodeURIComponent(email || '')}?subject=${encodeURIComponent(mail.subject)}&body=${encodeURIComponent(mail.body)}`}>Open in mail app</a>
+        <button type="button" className="btn small" onClick={async () => { await navigator.clipboard.writeText(`Subject: ${mail.subject}\n\n${mail.body}`); setCopied(true); }}>{copied ? 'Copied' : 'Copy email'}</button>
+        <button type="button" className="btn ghost small" onClick={() => setMail(null)}>Close</button>
+      </div>
+    </div>
   );
 }
 
@@ -112,72 +146,103 @@ function Setup({ p, settings, save, next }) {
   }));
   const [projects, setProjects] = useState([]);
   const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [portalsOn, setPortalsOn] = useState(() => (p.setup?.portals || []).length > 0);
   useEffect(() => { api('/catalog/projects').then(setProjects).catch(() => {}); }, []);
   const set = (k, v) => setD((x) => ({ ...x, [k]: v }));
   const setS = (k, v) => setD((x) => ({ ...x, setup: { ...x.setup, [k]: v } }));
-  const submit = async (e) => {
-    e.preventDefault(); setMsg('');
-    await save({ ...d, setup: { ...d.setup, portals: d.setup.portals.split(',').map((s) => s.trim()).filter(Boolean) } });
-    setMsg('Saved');
+  const store = async () => {
+    setMsg(''); setBusy(true);
+    try { await save({ ...d, setup: { ...d.setup, portals: d.setup.portals.split(',').map((x) => x.trim()).filter(Boolean) } }); setMsg('Saved'); return true; }
+    catch { return false; } finally { setBusy(false); }
   };
   const hasGL = p.documents.some((x) => x.type === 'gl' && x.verified);
-  const preset = (n) => {
-    const now = new Date(); const to = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-    const f = new Date(now.getFullYear(), now.getMonth() - n + 1, 1);
-    setD((x) => ({ ...x, periodFrom: `${f.getFullYear()}-${String(f.getMonth() + 1).padStart(2, '0')}`, periodTo: to }));
-  };
+  const ym = (dt) => `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
+  const preset = (n) => { const now = new Date(); setD((x) => ({ ...x, periodFrom: ym(new Date(now.getFullYear(), now.getMonth() - n + 1, 1)), periodTo: ym(now) })); };
+  const yesNo = (label, hint, on, setOn, extra) => (
+    <div className={'yn' + (on ? ' on' : '')}>
+      <div className="yn-q"><b>{label}</b>{hint && <small>{hint}</small>}</div>
+      <div className="yn-btns" role="radiogroup" aria-label={label}>
+        <button type="button" role="radio" aria-checked={on} className={on ? 'on' : ''} onClick={() => setOn(true)}>Yes</button>
+        <button type="button" role="radio" aria-checked={!on} className={!on ? 'on' : ''} onClick={() => setOn(false)}>No</button>
+      </div>
+      {on && extra && <div className="yn-extra">{extra}</div>}
+    </div>
+  );
+  const missing = [!d.segment && 'industry', !(d.periodFrom && d.periodTo) && 'months'].filter(Boolean);
 
   return (
-    <form className="card" onSubmit={submit}>
-      <h2>Client setup</h2>
-      <p className="hint">Fill this in during the discovery meeting.</p>
-      <div className="grid">
-        <div><label>Client name</label><input required value={d.name} onChange={(e) => set('name', e.target.value)} /></div>
-        <div><label>Segment</label><select value={d.segment} onChange={(e) => set('segment', e.target.value)}>
-          <option value="">Choose…</option>{settings.settings.segments.map((s) => <option key={s.key} value={s.key}>{s.name}</option>)}</select></div>
-        <div><label>Accounting software</label><select value={d.software} onChange={(e) => set('software', e.target.value)}>
-          {['QuickBooks Online', 'QuickBooks Desktop', 'Xero', 'Other'].map((s) => <option key={s}>{s}</option>)}</select></div>
-        <div><label>How they came in</label><input value={d.source} onChange={(e) => set('source', e.target.value)} /></div>
-        <div><label>Contact name</label><input value={d.contact.name} onChange={(e) => set('contact', { ...d.contact, name: e.target.value })} /></div>
-        <div><label>Contact email</label><input type="email" value={d.contact.email} onChange={(e) => set('contact', { ...d.contact, email: e.target.value })} /></div>
-        <div><label>Contact phone</label><input value={d.contact.phone} onChange={(e) => set('contact', { ...d.contact, phone: e.target.value })} /></div>
+    <form onSubmit={async (e) => { e.preventDefault(); await store(); }}>
+      <section className="card">
+        <div className="step-head"><i>1</i><h2>Who is the client?</h2></div>
+        <div className="grid">
+          <div><label htmlFor="su-name">Business name</label><input id="su-name" required value={d.name} onChange={(e) => set('name', e.target.value)} /></div>
+          <div><label htmlFor="su-seg">Industry</label><select id="su-seg" value={d.segment} onChange={(e) => set('segment', e.target.value)}>
+            <option value="">Choose…</option>{settings.settings.segments.map((x) => <option key={x.key} value={x.key}>{x.name}</option>)}</select></div>
+          <div><label htmlFor="su-cn">Contact name</label><input id="su-cn" value={d.contact.name} onChange={(e) => set('contact', { ...d.contact, name: e.target.value })} /></div>
+          <div><label htmlFor="su-ce">Contact email</label><input id="su-ce" type="email" value={d.contact.email} onChange={(e) => set('contact', { ...d.contact, email: e.target.value })} /></div>
+        </div>
+      </section>
+
+      <section className="card">
+        <div className="step-head"><i>2</i><h2>Which months need bookkeeping?</h2><span className="hint">The backlog we will catch up</span></div>
+        <div className="row">{[3, 6, 12].map((n) => <button type="button" className="small" key={n} onClick={() => preset(n)}>Last {n} months</button>)}</div>
+        <div className="grid mt">
+          <div><label htmlFor="su-from">From</label><input id="su-from" type="month" value={d.periodFrom} onChange={(e) => set('periodFrom', e.target.value)} /></div>
+          <div><label htmlFor="su-to">To</label><input id="su-to" type="month" value={d.periodTo} onChange={(e) => set('periodTo', e.target.value)} /></div>
+          <div><label htmlFor="su-dl">Client needs it done by (optional)</label><input id="su-dl" type="date" value={d.deadline} onChange={(e) => set('deadline', e.target.value)} /></div>
+        </div>
+      </section>
+
+      <section className="card">
+        <div className="step-head"><i>3</i><h2>What does the client have?</h2><span className="hint">Ask these on the call. Not sure? Leave the default; the GL corrects it later.</span></div>
+        <div className="yns">
+          {yesNo('Do they send invoices to customers?', 'Customer invoices and payments (AR)', d.setup.hasAR, (v) => setS('hasAR', v))}
+          {yesNo('Do they pay bills to vendors?', 'Vendor bills and payments (AP)', d.setup.hasAP, (v) => setS('hasAP', v))}
+          {yesNo('Do they run payroll?', null, Number(d.setup.payrollPerMonth) > 0, (v) => setS('payrollPerMonth', v ? (Number(d.setup.payrollPerMonth) || 2) : 0),
+            <label className="inline">Pay runs a month <select className="select-auto" value={d.setup.payrollPerMonth} onChange={(e) => setS('payrollPerMonth', e.target.value)}>
+              <option value="1">1 (monthly)</option><option value="2">2 (twice a month)</option><option value="4">4 (weekly)</option></select></label>)}
+          {yesNo('Do they have any loans?', 'Bank loans, credit lines, SBA / EIDL, Shopify Capital', Number(d.setup.loans) > 0, (v) => setS('loans', v ? (Number(d.setup.loans) || 1) : 0),
+            <label className="inline">How many? <input className="num-sm" type="number" min="1" value={d.setup.loans} onChange={(e) => setS('loans', e.target.value)} /></label>)}
+          {yesNo('Do they sell on Shopify, Amazon or other platforms?', null, portalsOn, (v) => { setPortalsOn(v); if (!v) setS('portals', ''); },
+            <label className="inline grow">Which ones? <input value={d.setup.portals} placeholder="Shopify, Amazon" onChange={(e) => setS('portals', e.target.value)} /></label>)}
+          {yesNo('Do they own fixed assets to track?', 'Equipment, vehicles, property', Number(d.setup.assets) > 0, (v) => setS('assets', v ? (Number(d.setup.assets) || 1) : 0),
+            <label className="inline">How many? <input className="num-sm" type="number" min="1" value={d.setup.assets} onChange={(e) => setS('assets', e.target.value)} /></label>)}
+        </div>
+        <label htmlFor="su-notes" className="mt">Notes from the call (optional)</label>
+        <textarea id="su-notes" value={d.meetingNotes} placeholder="Anything the team should know" onChange={(e) => set('meetingNotes', e.target.value)} />
+      </section>
+
+      <details className="card">
+        <summary>More options <span className="hint">(for the team lead; the defaults are fine)</span></summary>
+        <div className="grid mt">
+          <div><label htmlFor="su-sw">Accounting software</label><select id="su-sw" value={d.software} onChange={(e) => set('software', e.target.value)}>
+            {['QuickBooks Online', 'QuickBooks Desktop', 'Xero', 'Other'].map((x) => <option key={x}>{x}</option>)}</select></div>
+          <div><label htmlFor="su-ph">Contact phone</label><input id="su-ph" value={d.contact.phone} onChange={(e) => set('contact', { ...d.contact, phone: e.target.value })} /></div>
+          <div><label htmlFor="su-src">How they came in</label><input id="su-src" value={d.source} onChange={(e) => set('source', e.target.value)} /></div>
+          <div><label htmlFor="su-ws">Work would start on</label><input id="su-ws" type="date" value={d.workStart} onChange={(e) => set('workStart', e.target.value)} /></div>
+          <div><label htmlFor="su-rec">Overall reconciliation</label><select id="su-rec" value={d.setup.recMode} onChange={(e) => setS('recMode', e.target.value)}>
+            <option value="period">Once for the period</option><option value="month">Every month</option></select></div>
+        </div>
+        <div className="row mt"><label className="inline"><input type="checkbox" checked={d.setup.coa} onChange={(e) => setS('coa', e.target.checked)} /> Chart of accounts clean-up</label></div>
+        {!hasGL && (<>
+          <h3>Rough volumes for the whole period (only until a GL is verified)</h3>
+          <div className="grid">{[['invoices', 'Invoices'], ['bills', 'Bills'], ['payments', 'Payments'], ['deposits', 'Deposits'], ['loan_tx', 'Loan transactions'], ['ic_tx', 'Intercompany transactions']].map(([k, label]) => (
+            <div key={k}><label htmlFor={'su-mc-' + k}>{label}</label><input id={'su-mc-' + k} type="number" min="0" value={d.setup.manualCounts[k] ?? ''} onChange={(e) => setS('manualCounts', { ...d.setup.manualCounts, [k]: e.target.value })} /></div>))}</div>
+        </>)}
+        <h3>Compare automation against these Workflow projects</h3>
+        <p className="hint">Leave empty to use every Workflow project in the industry.</p>
+        <select multiple size={Math.min(8, Math.max(3, projects.length))} value={d.referenceProjects} onChange={(e) => set('referenceProjects', [...e.target.selectedOptions].map((o) => o.value))}>
+          {projects.map((x) => <option key={x.id} value={x.id}>{x.name}{x.businessType ? ` (${x.businessType})` : ''}</option>)}
+        </select>
+      </details>
+
+      <div className="form-foot">
+        {msg && <span className="ok-inline" role="status">{msg}</span>}
+        {missing.length > 0 && <span className="hint">Still needed: {missing.join(' and ')}</span>}
+        <button className="btn" disabled={busy}>Save</button>
+        <button type="button" className="btn primary" disabled={busy} onClick={async () => { if (await store()) next(); }}>Save and continue →</button>
       </div>
-      <h3>Period and deadline</h3>
-      <div className="grid">
-        <div><label>From month</label><input type="month" value={d.periodFrom} onChange={(e) => set('periodFrom', e.target.value)} /></div>
-        <div><label>To month</label><input type="month" value={d.periodTo} onChange={(e) => set('periodTo', e.target.value)} /></div>
-        <div><label>Client's deadline</label><input type="date" value={d.deadline} onChange={(e) => set('deadline', e.target.value)} /></div>
-        <div><label>Work would start on</label><input type="date" value={d.workStart} onChange={(e) => set('workStart', e.target.value)} /></div>
-      </div>
-      <div className="row" style={{ marginTop: 8 }}>{[3, 6, 12].map((n) => <button type="button" className="small" key={n} onClick={() => preset(n)}>Past {n} months</button>)}</div>
-      <h3>What the client has</h3>
-      <div className="grid">
-        <div><label>Payroll JEs per month (used only without a verified GL)</label><input type="number" min="0" value={d.setup.payrollPerMonth} onChange={(e) => setS('payrollPerMonth', e.target.value)} /></div>
-        <div><label>Fixed assets (count)</label><input type="number" min="0" value={d.setup.assets} onChange={(e) => setS('assets', e.target.value)} /></div>
-        <div><label>Loan accounts (0 = detect from GL)</label><input type="number" min="0" value={d.setup.loans} onChange={(e) => setS('loans', e.target.value)} /></div>
-        <div><label>Sales portals (comma separated)</label><input placeholder="Amazon, Shopify" value={d.setup.portals} onChange={(e) => setS('portals', e.target.value)} /></div>
-        <div><label>Overall reconciliation</label><select value={d.setup.recMode} onChange={(e) => setS('recMode', e.target.value)}>
-          <option value="period">Once for the period</option><option value="month">Every month</option></select></div>
-      </div>
-      <div className="row" style={{ marginTop: 10 }}>
-        <label className="inline"><input type="checkbox" checked={d.setup.coa} onChange={(e) => setS('coa', e.target.checked)} /> Chart of accounts clean-up</label>
-        <label className="inline"><input type="checkbox" checked={d.setup.hasAR} onChange={(e) => setS('hasAR', e.target.checked)} /> AR reconciliation</label>
-        <label className="inline"><input type="checkbox" checked={d.setup.hasAP} onChange={(e) => setS('hasAP', e.target.checked)} /> AP reconciliation</label>
-      </div>
-      {!hasGL && (<>
-        <h3>Volumes from the meeting (used until a GL is verified)</h3>
-        <div className="grid">{[['invoices', 'Invoices'], ['bills', 'Bills'], ['payments', 'Payments'], ['deposits', 'Deposits'], ['loan_tx', 'Loan transactions'], ['ic_tx', 'Intercompany transactions']].map(([k, label]) => (
-          <div key={k}><label>{label} (whole period)</label><input type="number" min="0" value={d.setup.manualCounts[k] ?? ''} onChange={(e) => setS('manualCounts', { ...d.setup.manualCounts, [k]: e.target.value })} /></div>))}</div>
-      </>)}
-      <h3>Reference projects for Hybrid (optional)</h3>
-      <p className="hint">Leave empty to compare against every Workflow project in the segment. Pick projects to compare against those only.</p>
-      <select multiple size={Math.min(8, Math.max(3, projects.length))} value={d.referenceProjects} onChange={(e) => set('referenceProjects', [...e.target.selectedOptions].map((o) => o.value))}>
-        {projects.map((x) => <option key={x.id} value={x.id}>{x.name}{x.businessType ? ` (${x.businessType})` : ''}</option>)}
-      </select>
-      <h3>Meeting notes</h3>
-      <textarea value={d.meetingNotes} onChange={(e) => set('meetingNotes', e.target.value)} />
-      <div className="row" style={{ marginTop: 12 }}><button className="primary">Save setup</button>
-        <button type="button" onClick={async () => { await submit({ preventDefault() {} }); next(); }}>Save and go to documents</button>{msg && <span className="hint" role="status">{msg}</span>}</div>
     </form>
   );
 }

@@ -1,9 +1,13 @@
 import { useMemo, useRef, useState } from 'react';
 import { api } from '../lib/api.js';
 import { readFile, pdfImages, imageFileToDataUrl } from '../lib/parse.js';
+import { findings } from '../lib/findings.js';
 
-const ZONES = [['gl', 'General ledger', '.csv,.xlsx'], ['bank', 'Bank statements', '.csv,.xlsx,.pdf,.ofx,.qbo,.qfx'],
-  ['cc', 'Credit card statements', '.csv,.xlsx,.pdf,.ofx,.qbo,.qfx'], ['zip', 'ZIP of everything', '.zip']];
+const ZONES = [
+  ['gl', 'General ledger', 'Export from QuickBooks or Xero (Excel or CSV). Shows invoices, bills, payroll and loans.', '.csv,.xlsx'],
+  ['bank', 'Bank statements', 'PDF, Excel, CSV or OFX. One file per month is fine.', '.csv,.xlsx,.pdf,.ofx,.qbo,.qfx'],
+  ['cc', 'Credit card statements', 'Same as bank statements, for each card.', '.csv,.xlsx,.pdf,.ofx,.qbo,.qfx'],
+  ['zip', 'Everything in one ZIP', 'We sort the files for you. Sales reports are kept aside.', '.zip']];
 const TYPE_LABEL = { gl: 'GL', bank: 'Bank', cc: 'Card', other: 'Other' };
 let tmp = 0;
 
@@ -78,11 +82,17 @@ export default function Documents({ p, save }) {
 
   const pending = rows.filter((r) => r.type !== 'other' && !r.verified).length;
   return (
+    <>
+    <Findings p={p} dirty={dirty} />
     <div className="card">
-      <h2>Documents</h2>
-      <p className="hint">Files are read in your browser and are not uploaded. Statement counts must be verified (ticked) before they are used. Use the same account name, with the last 4 digits, for every file of an account.</p>
-      <div className="grid">
-        {ZONES.map(([type, title, accept]) => <Drop key={type} title={title} accept={accept} onFiles={(fs) => add(type, fs)} />)}
+      <h2>Add the client’s documents</h2>
+      <ol className="howto">
+        <li><b>Drop the files</b> in the right box. They are read on your computer and never uploaded; only the counts are saved.</li>
+        <li><b>Check each row</b> against the file: account name with the last 4 digits (e.g. <i>BofA Checking 0463</i>), closing month and number of transactions.</li>
+        <li><b>Tick Verified</b>, then press <b>Save documents</b>. Only ticked rows are used.</li>
+      </ol>
+      <div className="drops">
+        {ZONES.map(([type, title, desc, accept]) => <Drop key={type} title={title} desc={desc} accept={accept} onFiles={(fs) => add(type, fs)} />)}
       </div>
       {busy && <p className="hint"><b>{busy}…</b></p>}
       {msg && <p className="ok">{msg}</p>}
@@ -97,7 +107,7 @@ export default function Documents({ p, save }) {
       <datalist id="acct-list">{accounts.map((a) => <option key={a} value={a} />)}</datalist>
       <div className="scroll">
         <table>
-          <thead><tr><th>File</th><th>Type</th><th>Account</th><th>Closing month</th><th className="num">Count</th><th>Period</th><th>Status</th><th>Verified</th><th /></tr></thead>
+          <thead><tr><th>File</th><th>Type</th><th>Account (with last 4 digits)</th><th>Closing month</th><th className="num">Transactions</th><th>Period</th><th>Status</th><th>Verified</th><th /></tr></thead>
           <tbody>
             {rows.map((r) => (
               <tr key={r.key}>
@@ -125,19 +135,42 @@ export default function Documents({ p, save }) {
         <label className="inline"><input type="file" accept=".png,.jpg,.jpeg,.webp" onChange={(e) => { const f = e.target.files[0]; if (f) { const key = 'tmp' + ++tmp; files.current.set(key, f); setRows((rs) => [...rs, { key, type: 'bank', name: f.name, account: '', month: '', count: '', verified: false, status: 'Photo of a statement – use "Read with AI"' }]); setDirty(true); } e.target.value = ''; }} /> Add a photo of a statement</label>
       </div>
     </div>
+    </>
   );
 }
 
-function Drop({ title, accept, onFiles }) {
+function Findings({ p, dirty }) {
+  const f = findings(p);
+  if (!f) return <div className="card guide-card"><b>Set the months first.</b> Go to Setup and choose which months need bookkeeping, then the documents can be checked.</div>;
+  const usable = p.documents.some((d) => d.verified);
+  return (
+    <section className="card findings" aria-labelledby="find-h">
+      <div className="card-head"><h2 id="find-h">What the documents tell us</h2>
+        <span className="hint">{usable ? `From ${p.documents.filter((d) => d.verified).length} verified file${p.documents.filter((d) => d.verified).length === 1 ? '' : 's'}${f.hasGL ? ' including the GL' : ''}` : 'Nothing verified yet'}</span></div>
+      {dirty && <p className="note">You have unsaved changes. Save documents to update this summary.</p>}
+      {f.lines.length ? (
+        <table className="find-table">
+          <thead><tr><th>What we found</th><th>Service it needs</th><th>Taken from</th></tr></thead>
+          <tbody>{f.lines.map((l, i) => <tr key={i}><td><b>{l.found}</b></td><td>{l.services.length ? l.services.join(', ') : <span className="hint">—</span>}</td><td className="hint">{l.basis}</td></tr>)}</tbody>
+        </table>
+      ) : <div className="empty">Upload and verify the GL or statements to see the work here. Until then, Setup answers are used.</div>}
+      {!f.hasGL && <p className="hint mt">No verified GL yet: invoices, bills and payroll come from the Setup answers. A GL gives exact counts.</p>}
+      {f.warnings.map((w) => <p key={w} className="note">{w}</p>)}
+    </section>
+  );
+}
+
+function Drop({ title, desc, accept, onFiles }) {
   const [over, setOver] = useState(false);
   const input = useRef(null);
   return (
     <div className={'drop' + (over ? ' over' : '')} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
       onDrop={(e) => { e.preventDefault(); setOver(false); onFiles([...e.dataTransfer.files]); }}>
       <h4>{title}</h4>
+      <p className="hint">{desc}</p>
       <button type="button" className="small" onClick={() => input.current.click()}>Choose files</button>
       <input ref={input} type="file" multiple accept={accept} hidden onChange={(e) => { onFiles([...e.target.files]); e.target.value = ''; }} />
-      <p className="hint" style={{ margin: '6px 0 0' }}>or drop them here · {accept}</p>
+      <p className="hint" style={{ margin: '6px 0 0' }}>or drag them here</p>
     </div>
   );
 }

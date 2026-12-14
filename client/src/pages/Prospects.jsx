@@ -65,60 +65,39 @@ export default function Prospects({ me }) {
   );
 }
 
-const SOFTWARE = ['QuickBooks Online', 'QuickBooks Desktop', 'Xero', 'Other'];
-const ym = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-
 export function NewClient() {
   const nav = useNavigate();
   const { refresh } = useProspects();
-  const [f, setF] = useState({ name: '', contactName: '', contactEmail: '', phone: '', source: '', segment: '', software: 'QuickBooks Online', periodFrom: '', periodTo: '', deadline: '' });
+  const [f, setF] = useState({ name: '', contactName: '', contactEmail: '', segment: '' });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
-  const preset = (n) => { const now = new Date(); set('periodTo', ym(now)); setF((x) => ({ ...x, periodTo: ym(now), periodFrom: ym(new Date(now.getFullYear(), now.getMonth() - n + 1, 1)) })); };
   const submit = async (e) => {
     e.preventDefault(); setError('');
     if (!f.segment) return setError('Choose the client’s industry.');
     setBusy(true);
     try {
-      const p = await api('/prospects', { method: 'POST', body: { name: f.name, segment: f.segment, software: f.software, source: f.source,
-        periodFrom: f.periodFrom || undefined, periodTo: f.periodTo || undefined, deadline: f.deadline || undefined,
-        contact: { name: f.contactName, email: f.contactEmail, phone: f.phone } } });
+      const p = await api('/prospects', { method: 'POST', body: { name: f.name, segment: f.segment, contact: { name: f.contactName, email: f.contactEmail } } });
       refresh(); nav('/prospects/' + p._id + '?tab=setup');
     } catch (err) { setError(err.message); setBusy(false); }
   };
   return (
     <form className="new-client" onSubmit={submit}>
-      <div className="page-head"><div><h1>New client</h1><p>Enter what you know from the enquiry. Everything can be changed later in Setup.</p></div></div>
+      <div className="page-head"><div><h1>New client</h1><p>Just the basics. Everything else is asked step by step on the client’s page.</p></div></div>
       <section className="card">
-        <div className="step-head"><i>1</i><h2>Client details</h2></div>
         <div className="grid">
-          <div><label htmlFor="nc-name">Business name</label><input id="nc-name" required value={f.name} placeholder="Riverside Family Clinic" onChange={(e) => set('name', e.target.value)} /></div>
-          <div><label htmlFor="nc-contact">Contact name</label><input id="nc-contact" value={f.contactName} placeholder="Dr. Priya Shah" onChange={(e) => set('contactName', e.target.value)} /></div>
-          <div><label htmlFor="nc-email">Contact email</label><input id="nc-email" type="email" value={f.contactEmail} placeholder="priya@riversideclinic.com" onChange={(e) => set('contactEmail', e.target.value)} /></div>
-          <div><label htmlFor="nc-phone">Phone</label><input id="nc-phone" value={f.phone} onChange={(e) => set('phone', e.target.value)} /></div>
-          <div><label htmlFor="nc-source">How they came in</label><input id="nc-source" value={f.source} placeholder="Email, referral, website…" onChange={(e) => set('source', e.target.value)} /></div>
-          <div><label htmlFor="nc-sw">Accounting software</label><select id="nc-sw" value={f.software} onChange={(e) => set('software', e.target.value)}>{SOFTWARE.map((s) => <option key={s}>{s}</option>)}</select></div>
+          <div><label htmlFor="nc-name">Business name</label><input id="nc-name" required autoFocus value={f.name} placeholder="Riverside Family Clinic" onChange={(e) => set('name', e.target.value)} /></div>
+          <div><label htmlFor="nc-contact">Contact person</label><input id="nc-contact" value={f.contactName} placeholder="Priya Shah" onChange={(e) => set('contactName', e.target.value)} /></div>
+          <div><label htmlFor="nc-email">Their email</label><input id="nc-email" type="email" value={f.contactEmail} placeholder="priya@riversideclinic.com" onChange={(e) => set('contactEmail', e.target.value)} /></div>
         </div>
-      </section>
-      <section className="card">
-        <div className="step-head"><i>2</i><h2>Industry</h2><span className="hint">Sets the services, Workflow projects and board for this client</span></div>
-        <div className="seg-cards" role="radiogroup" aria-label="Industry">{SEGMENT_KEYS.map((k) => (
+        <p className="label-like mt" id="nc-ind">What kind of business is it?</p>
+        <div className="seg-cards" role="radiogroup" aria-labelledby="nc-ind">{SEGMENT_KEYS.map((k) => (
           <button type="button" role="radio" aria-checked={f.segment === k} key={k} className={'seg-card' + (f.segment === k ? ' on' : '')} onClick={() => set('segment', k)}>
             <span className="seg-swatch" style={{ background: SEGMENTS[k].color }} aria-hidden="true" /><b>{SEGMENTS[k].name}</b><small>{SEGMENTS[k].blurb}</small>
           </button>))}</div>
       </section>
-      <section className="card">
-        <div className="step-head"><i>3</i><h2>Period and deadline</h2><span className="hint">Optional now; needed before the internal timeline</span></div>
-        <div className="grid">
-          <div><label htmlFor="nc-from">From month</label><input id="nc-from" type="month" value={f.periodFrom} onChange={(e) => set('periodFrom', e.target.value)} /></div>
-          <div><label htmlFor="nc-to">To month</label><input id="nc-to" type="month" value={f.periodTo} onChange={(e) => set('periodTo', e.target.value)} /></div>
-          <div><label htmlFor="nc-dl">Client’s deadline</label><input id="nc-dl" type="date" value={f.deadline} onChange={(e) => set('deadline', e.target.value)} /></div>
-        </div>
-        <div className="row mt">{[3, 6, 12].map((n) => <button type="button" className="btn small" key={n} onClick={() => preset(n)}>Past {n} months</button>)}</div>
-      </section>
       {error && <p className="error" role="alert">{error}</p>}
-      <div className="form-foot"><Link className="btn ghost" to="/clients">Cancel</Link><button className="btn primary" disabled={busy}>{busy ? 'Creating…' : 'Create client'}</button></div>
+      <div className="form-foot"><Link className="btn ghost" to="/clients">Cancel</Link><button className="btn primary" disabled={busy}>{busy ? 'Creating…' : 'Create client and continue →'}</button></div>
     </form>
   );
 }

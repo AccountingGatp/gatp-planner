@@ -164,6 +164,14 @@ add each automation app on Workflow's Automations page. The **Automation catalog
 
 New proposals are hosted by the Planner itself at `/proposal#<token>`, so no change to Workflow is needed. The token is an HMAC of the proposal (only its hash is stored). Optional settings: `PLANNER_PUBLIC_URL` (the address used in links) and `PROPOSAL_LINK_SECRET` (defaults to `JWT_SECRET`; changing either secret stops existing links working). Proposals already sent with the old Workflow link keep syncing through `WORKFLOW_PROPOSAL_API_KEY` until they are answered or revised.
 
+## 8a2. How the Planner knows which services a client needs
+
+From the verified documents, with the same rules as the internal timeline (no AI):
+- **General ledger:** each transaction type is counted. Invoices / sales receipts → AR, bills → AP, bill payments → AP / AP payments, journal entries on payroll accounts → Payroll, entries on loan / note payable / line of credit accounts → Loan (Mortgage for Real Estate), due to / due from accounts → Intercompany.
+- **Bank and card statements:** accounts and transactions to categorise → Bank & credit card reconciliation; missing months go into the document request.
+- **Setup answers:** used until a GL is verified (payroll runs, loans, sales platforms → settlements and fees, fixed assets).
+The Documents step shows this as "What the documents tell us", and the proposal pre-ticks and stars the same services. The team can change any of it before sending.
+
 ## 8b. Do we need an AI API?
 
 No, not for the estimate. Counting, the three tiers, Hybrid and pricing are exact rules from the verified Timeline Builder, Board Builder and Client Plans; automation status comes from Workflow's A / YTA / N/A tags. AI (OpenAI, already wired) is only the optional "Read with AI" for scanned statements. The one place AI could help later is suggesting Hybrid matches when Workflow task titles don't share keywords; fixing the keywords in Settings, or adding `automationApp` to Workflow tasks, is cheaper and exact.

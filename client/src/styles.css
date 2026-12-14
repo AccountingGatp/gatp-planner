@@ -320,8 +320,40 @@ pre.mail{white-space:pre-wrap;background:var(--raised);border:1px solid var(--li
 .lib-row{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
 .lib-item .hint{margin:2px 0 6px}.lib-item .how{margin:6px 0 0}
 
+/* ---------- plain-language helpers ---------- */
+.sb-logo{flex:none;width:34px;height:34px;border-radius:10px;background:#fff;display:grid;place-items:center}
+.how-card .card-head{margin-bottom:14px}
+.flow{list-style:none;margin:0 0 12px;padding:0;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;counter-reset:f}
+.flow li{position:relative;padding:12px;border-radius:10px;background:var(--raised);border:1px solid var(--line)}
+.flow i{font-style:normal;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--accent);color:#fff;font-size:12px;font-weight:700;margin-bottom:8px}
+.flow b{display:block;font-size:13.5px}.flow small{display:block;color:var(--muted);font-size:12px}
+.guide{display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap;padding:14px 16px;margin-bottom:16px;border-radius:var(--r);background:var(--accent-wash);border:1px solid #ddd5ff}
+.guide>div{flex:1;min-width:240px}
+.guide b{display:block;font-size:14.5px;color:var(--accent-ink)}.guide span{color:var(--ink);font-size:13.5px}
+.guide-ic{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--accent);color:#fff;font-weight:700;font-size:14px}
+.guide-mail{flex-basis:100%;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-sm);padding:12px}
+.guide-card{font-size:14px}
+.howto{margin:0 0 16px;padding-left:20px;display:grid;gap:4px;font-size:13.5px;color:var(--ink)}
+.drops{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.drop .hint{margin:0 0 10px}
+.findings{border-color:#d7cffd}
+.find-table td{vertical-align:middle}
+.yns{display:grid;gap:8px}
+.yn{display:flex;align-items:center;flex-wrap:wrap;gap:10px 16px;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--raised)}
+.yn.on{background:var(--surface);border-color:#d8d0fb}
+.yn-q{flex:1;min-width:220px}.yn-q b{display:block;font-size:14px}.yn-q small{display:block;color:var(--muted);font-size:12.5px}
+.yn-btns{display:inline-flex;padding:3px;border-radius:9px;background:var(--soft);gap:2px}
+.yn-btns button{border:0;min-height:32px;padding:4px 16px;background:transparent;color:var(--muted);font-weight:600;border-radius:7px}
+.yn-btns button:hover:not(:disabled){background:var(--surface);color:var(--ink)}
+.yn-btns button.on,.yn-btns button.on:hover:not(:disabled){background:var(--ink);color:#fff}
+.yn-extra{flex-basis:100%;display:flex;gap:10px;align-items:center;padding-top:2px}
+.yn-extra .grow input{margin-left:8px}
+.num-sm{width:80px!important;margin-left:6px}
+.label-like{font-size:12px;font-weight:600;color:var(--muted);margin-bottom:8px}
+.form-foot{align-items:center;flex-wrap:wrap}
+
 /* ---------- responsive ---------- */
-@media(max-width:1180px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.span-7,.span-5{grid-column:span 12}.seg-cards{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(max-width:1180px){.flow{grid-template-columns:repeat(3,minmax(0,1fr))}.drops{grid-template-columns:repeat(2,minmax(0,1fr))}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.span-7,.span-5{grid-column:span 12}.seg-cards{grid-template-columns:repeat(2,minmax(0,1fr))}
   .proposal-status .checks{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:1000px){.proposal-editor{grid-template-columns:1fr}.editor-side{position:static}.lib-grid{grid-template-columns:1fr}}
 @media(max-width:900px){
@@ -335,7 +367,7 @@ pre.mail{white-space:pre-wrap;background:var(--raised);border:1px solid var(--li
   .ham{display:inline-flex}.quickfind{flex:1;width:auto}.quickfind kbd,.topbar-new{display:none}
   .span-6{grid-column:span 12}
 }
-@media(max-width:640px){.kpis{grid-template-columns:1fr 1fr}.crumb{display:none}.seg-cards{grid-template-columns:1fr}.span-2{grid-column:auto}
+@media(max-width:640px){.flow,.drops{grid-template-columns:1fr 1fr}.kpis{grid-template-columns:1fr 1fr}.crumb{display:none}.seg-cards{grid-template-columns:1fr}.span-2{grid-column:auto}
   .proposal-status .checks{grid-template-columns:1fr 1fr}.todo li{flex-wrap:wrap}.todo .todo-tx{flex:1 1 calc(100% - 60px)}.todo .pill{order:3;margin-left:48px;max-width:calc(100% - 48px)}.todo .btn.icon{display:none}.bar-row{grid-template-columns:100px minmax(0,1fr) 28px}.step-head .hint{margin-left:0;width:100%}}
 @media(pointer:coarse){button,.btn,.sb-item{min-height:44px}.seg-tabs button{min-height:38px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}

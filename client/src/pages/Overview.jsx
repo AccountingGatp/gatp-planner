@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRightIcon, CheckCircleIcon, ClockIcon, CurrencyDollarIcon, UsersIcon, EnvelopeOpenIcon } from '@heroicons/react/24/outline';
 import { useProspects } from '../lib/data.jsx';
@@ -37,6 +38,7 @@ export default function Overview({ me }) {
           <p>{new Date().toLocaleDateString('en-US', { weekday: 'long', day: 'numeric', month: 'long' })} · new client onboarding</p></div>
       </div>
 
+      <HowItWorks />
       <div className="kpis">
         <Kpi icon={UsersIcon} label="Active clients" value={live.length} sub={`${stageCount.scoping + stageCount.timeline} in scoping or timeline`} />
         <Kpi icon={ClockIcon} label="Team hours in pipeline" value={hours(pipelineHours)} sub="From the latest internal timelines" />
@@ -114,5 +116,20 @@ function Kpi({ icon: Icon, label, value, sub, tone = '' }) {
       <span className="kpi-label"><i><Icon className="ui-icon" aria-hidden="true" /></i>{label}</span>
       <b>{value}</b><small>{sub}</small>
     </div>
+  );
+}
+
+const FLOW = [['Add the client', 'Name, contact, industry'], ['Ask 6 questions', 'On the first call'], ['Upload their files', 'GL and statements'],
+  ['Check the hours', 'Approver signs off'], ['Send the proposal', 'Client picks a plan'], ['Hand over', 'Work plan for the team']];
+function HowItWorks() {
+  const [hidden, setHidden] = useState(() => { try { return localStorage.getItem('planner-how') === 'hide'; } catch { return false; } });
+  if (hidden) return null;
+  return (
+    <section className="card how-card" aria-labelledby="how-h">
+      <div className="card-head"><h2 id="how-h">How onboarding works</h2>
+        <button type="button" className="btn ghost small" onClick={() => { try { localStorage.setItem('planner-how', 'hide'); } catch { /* ignore */ } setHidden(true); }}>Got it, hide this</button></div>
+      <ol className="flow">{FLOW.map(([t, s], i) => <li key={t}><i>{i + 1}</i><b>{t}</b><small>{s}</small></li>)}</ol>
+      <p className="hint">Each client page walks you through these steps in order and always shows the next thing to do.</p>
+    </section>
   );
 }

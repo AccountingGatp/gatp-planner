@@ -52,7 +52,7 @@ export default function Workspace({ me, signOut, children }) {
       <aside id="workspace-sidebar" className="sb" aria-label="Main navigation">
         <div className="sb-top">
           <Link to="/" className="sb-brand" aria-label="GATP Planner home">
-            <img src="/favicon.svg" alt="" width="32" height="32" />
+            <span className="sb-logo"><img src="/gatp-logo.png" alt="" width="26" height="26" /></span>
             <span className="sb-label"><strong>GATP Planner</strong><small>Client onboarding</small></span>
           </Link>
           <button className="sb-toggle" type="button" onClick={() => (window.innerWidth <= 900 ? setDrawer(false) : toggleMini())}
