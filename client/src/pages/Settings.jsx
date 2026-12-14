@@ -55,7 +55,7 @@ export default function Settings() {
           <div><label>Manual multiplier</label><input type="number" min="1" max="10" step="0.1" value={s.manualMultiplier} onChange={(e) => setS({ ...s, manualMultiplier: Number(e.target.value) })} /></div>
           <div><label>Working hours per person per day</label><input type="number" min="1" max="16" value={s.hoursPerDay} onChange={(e) => setS({ ...s, hoursPerDay: Number(e.target.value) })} /></div>
           <div><label>Task marked automated, but no app linked</label><select value={s.autoWithoutApp} onChange={(e) => setS({ ...s, autoWithoutApp: e.target.value })}>
-            <option value="auto">Use automation minutes (flagged)</option><option value="manual">Use manual minutes</option></select></div>}
+            <option value="auto">Use automation minutes (flagged)</option><option value="manual">Use manual minutes</option></select></div>
           <div><label>Holidays (MM-DD every year, or YYYY-MM-DD)</label><input value={s.holidays.join(', ')} onChange={(e) => setS({ ...s, holidays: e.target.value.split(',').map((x) => x.trim()).filter(Boolean) })} /></div>
         </div>
       </div>
