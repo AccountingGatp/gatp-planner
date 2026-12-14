@@ -145,15 +145,17 @@ function Setup({ p, settings, save, next }) {
       hasAR: p.setup?.hasAR !== false, hasAP: p.setup?.hasAP !== false, manualCounts: p.setup?.manualCounts || {} },
   }));
   const [projects, setProjects] = useState([]);
+  const [projectError, setProjectError] = useState('');
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
   const [portalsOn, setPortalsOn] = useState(() => (p.setup?.portals || []).length > 0);
   useEffect(() => {
     let active = true;
     setProjects([]);
+    setProjectError('');
     if (d.segment) api('/catalog/projects?segment=' + encodeURIComponent(d.segment))
       .then((rows) => { if (active) setProjects(rows); })
-      .catch((e) => { if (active) setError(e.message); });
+      .catch((e) => { if (active) setProjectError(e.message); });
     return () => { active = false; };
   }, [d.segment]);
   const set = (k, v) => setD((x) => ({ ...x, [k]: v }));
@@ -238,6 +240,7 @@ function Setup({ p, settings, save, next }) {
             <div key={k}><label htmlFor={'su-mc-' + k}>{label}</label><input id={'su-mc-' + k} type="number" min="0" value={d.setup.manualCounts[k] ?? ''} onChange={(e) => setS('manualCounts', { ...d.setup.manualCounts, [k]: e.target.value })} /></div>))}</div>
         </>)}
         <h3>Compare automation against these Workflow projects</h3>
+        {projectError && <p className="error">{projectError}</p>}
         <p className="hint">Leave empty to use all projects assigned to the industry’s manager in Workflow.</p>
         <select multiple size={Math.min(8, Math.max(3, projects.length))} value={d.referenceProjects} onChange={(e) => set('referenceProjects', [...e.target.selectedOptions].map((o) => o.value))}>
           {projects.map((x) => <option key={x.id} value={x.id}>{x.name}{x.managerName ? ` (${x.managerName})` : ''}</option>)}
